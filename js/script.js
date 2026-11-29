@@ -4918,3 +4918,154 @@ window.abrirCurriculo = async function (caminho) {
   atual = alvo;
   aplicar(atual);
 })();
+
+/* =====================================================
+   🔹 FORMULÁRIO TRABALHE CONOSCO (UPLOAD + SUPABASE)
+===================================================== */
+document.addEventListener("DOMContentLoaded", function () {
+  const formTrabalhe = document.getElementById("formTrabalheConosco");
+  if (!formTrabalhe) return;
+
+  // Máscara simples de CPF
+  const cpfInput = document.getElementById("candCpf");
+  if (cpfInput) {
+    cpfInput.addEventListener("input", function () {
+      let v = this.value.replace(/\D/g, "").substring(0, 11);
+      if (v.length > 9) v = v.replace(/(\d{3})(\d{3})(\d{3})(\d{0,2})/, "$1.$2.$3-$4");
+      else if (v.length > 6) v = v.replace(/(\d{3})(\d{3})(\d{0,3})/, "$1.$2.$3");
+      else if (v.length > 3) v = v.replace(/(\d{3})(\d{0,3})/, "$1.$2");
+      this.value = v;
+    });
+  }
+
+  // Máscara simples de CEP + ViaCEP
+  const cepInput = document.getElementById("candCep");
+  if (cepInput) {
+    cepInput.addEventListener("input", function () {
+      let v = this.value.replace(/\D/g, "").substring(0, 8);
+      if (v.length > 5) v = v.replace(/^(\d{5})(\d)/, "$1-$2");
+      this.value = v;
+    });
+
+    cepInput.addEventListener("blur", async function () {
+      const cepLimpo = this.value.replace(/\D/g, "");
+      if (cepLimpo.length !== 8) return;
+      try {
+        const res = await fetch(`https://viacep.com.br/ws/${cepLimpo}/json/`);
+        const data = await res.json();
+        if (!data.erro) {
+          if (document.getElementById("candRua")) document.getElementById("candRua").value = data.logradouro || "";
+          if (document.getElementById("candBairro")) document.getElementById("candBairro").value = data.bairro || "";
+          if (document.getElementById("candCidade")) document.getElementById("candCidade").value = data.localidade || "";
+          if (document.getElementById("candUf")) document.getElementById("candUf").value = data.uf || "";
+        }
+      } catch (err) {
+        console.error("Erro ao buscar CEP:", err);
+      }
+    });
+  }
+
+  formTrabalhe.addEventListener("submit", async function (e) {
+    e.preventDefault();
+
+    const btn = formTrabalhe.querySelector("button[type='submit']");
+    const textoOriginal = btn ? btn.innerText : "Enviar Ficha para Avaliação →";
+
+    const arquivoInput = document.getElementById("candCurriculo");
+    const arquivo = arquivoInput && arquivoInput.files ? arquivoInput.files[0] : null;
+
+    if (!arquivo) {
+      alert("Por favor, anexe seu currículo em PDF.");
+      return;
+    }
+
+    if (arquivo.type !== "application/pdf" && !arquivo.name.toLowerCase().endsWith(".pdf")) {
+      alert("Envie apenas arquivos em formato PDF.");
+      return;
+    }
+
+    const limiteBytes = 5 * 1024 * 1024; // 5 MB
+    if (arquivo.size > limiteBytes) {
+      alert("O arquivo PDF deve ter no máximo 5 MB.");
+      return;
+    }
+
+    if (btn) {
+      btn.innerText = "⏳ Enviando ficha...";
+      btn.disabled = true;
+    }
+
+    try {
+      const cpfLimpo = document.getElementById("candCpf").value.replace(/\D/g, "");
+      const nomeArquivoStorage = `${cpfLimpo}_${Date.now()}.pdf`;
+
+      // 1. Upload do PDF no bucket 'curriculos'
+      const { error: uploadError } = await supabaseClient.storage
+        .from("curriculos")
+        .upload(nomeArquivoStorage, arquivo, {
+          contentType: "application/pdf",
+          upsert: false
+        });
+
+      if (uploadError) {
+        console.error("Erro no upload do currículo:", uploadError);
+        alert("Erro ao enviar o PDF do currículo. Verifique o bucket 'curriculos' e as permissões no Supabase.");
+        if (btn) { btn.innerText = textoOriginal; btn.disabled = false; }
+        return;
+      }
+
+      const atendeOnlineMarcado = document.querySelector('input[name="atendeOnline"]:checked');
+      const atendeOnlineBool = atendeOnlineMarcado ? atendeOnlineMarcado.value === "Sim" : null;
+
+      const comoConheceuSelecionados = Array.from(
+        document.querySelectorAll('input[name="comoConheceu"]:checked')
+      ).map(el => el.value);
+
+      const novaFicha = {
+        nome: document.getElementById("candNome").value.trim(),
+        cpf: cpfLimpo,
+        nascimento: document.getElementById("candNascimento").value,
+        telefone: document.getElementById("candTelefone").value.trim(),
+        email: document.getElementById("candEmail").value.trim().toLowerCase(),
+        cep: document.getElementById("candCep").value.trim(),
+        rua: document.getElementById("candRua").value.trim(),
+        numero: document.getElementById("candNumero").value.trim(),
+        complemento: document.getElementById("candComplemento").value.trim(),
+        bairro: document.getElementById("candBairro").value.trim(),
+        cidade: document.getElementById("candCidade").value.trim(),
+        uf: document.getElementById("candUf").value.trim().toUpperCase(),
+        profissao: document.getElementById("candProfissao").value,
+        registro: document.getElementById("candRegistro").value.trim(),
+        estado: document.getElementById("candEstado").value.trim().toUpperCase(),
+        exp: Number(document.getElementById("candExp").value) || 0,
+        publico: document.getElementById("candPublico").value.trim(),
+        atuacao: document.getElementById("candAtuacao").value.trim(),
+        atende_online: atendeOnlineBool,
+        como_conheceu: comoConheceuSelecionados,
+        curriculo_path: nomeArquivoStorage
+      };
+
+      // 2. Insere na tabela 'candidatos_espera'
+      const { error: insertError } = await supabaseClient
+        .from("candidatos_espera")
+        .insert([novaFicha]);
+
+      if (insertError) {
+        console.error("Erro ao inserir em candidatos_espera:", insertError);
+        alert("Erro ao salvar sua ficha: " + insertError.message);
+        if (btn) { btn.innerText = textoOriginal; btn.disabled = false; }
+        return;
+      }
+
+      formTrabalhe.reset();
+      formTrabalhe.style.display = "none";
+      const msgSucesso = document.getElementById("msgSucessoTrabalhe");
+      if (msgSucesso) msgSucesso.style.display = "block";
+
+    } catch (err) {
+      console.error("Erro inesperado no envio da ficha:", err);
+      alert("Ocorreu um erro inesperado ao enviar a ficha.");
+      if (btn) { btn.innerText = textoOriginal; btn.disabled = false; }
+    }
+  });
+});
