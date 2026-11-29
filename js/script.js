@@ -1960,17 +1960,9 @@ window.renderizarAdminCandidatos = async function () {
 
   listaDiv.innerHTML = "<p style='font-size: 16px; color: #555;'>⏳ Carregando fichas...</p>";
 
-  let { data: candidatos, error } = await supabaseClient
+  const { data: candidatos, error } = await supabaseClient
     .from("candidatos_espera")
-    .select("*")
-    .order("created_at", { ascending: false });
-
-  // Fallback caso a coluna de timestamp na tabela tenha nome diferente de created_at
-  if (error && error.message && error.message.toLowerCase().includes("created_at")) {
-    ({ data: candidatos, error } = await supabaseClient
-      .from("candidatos_espera")
-      .select("*"));
-  }
+    .select("*");
 
   if (error) {
     console.error("Erro ao carregar candidatos:", error);
@@ -1983,12 +1975,23 @@ window.renderizarAdminCandidatos = async function () {
     return;
   }
 
-  // Garante a ordenação do mais recente para o mais antigo mesmo se vier sem order do banco
-  candidatos.sort((a, b) => {
-    const tA = a.created_at ? new Date(a.created_at).getTime() : 0;
-    const tB = b.created_at ? new Date(b.created_at).getTime() : 0;
-    return tB - tA;
-  });
+  // Extrai o timestamp independente do nome da coluna no banco
+  const obterTimestampEnvio = (cand) => {
+    const raw = cand.created_at || cand.criado_em || cand.data_envio;
+    if (raw) {
+      const ts = new Date(raw).getTime();
+      if (!isNaN(ts)) return ts;
+    }
+    // Fallback: pega o timestamp salvo no nome do arquivo (cpf_TIMESTAMP.pdf)
+    if (cand.curriculo_path) {
+      const match = String(cand.curriculo_path).match(/_(\d+)\.pdf$/i);
+      if (match) return Number(match[1]);
+    }
+    return Number(cand.id) || 0;
+  };
+
+  // Ordena do mais recente (primeiro) ao mais antigo (último)
+  candidatos.sort((a, b) => obterTimestampEnvio(b) - obterTimestampEnvio(a));
 
   listaDiv.innerHTML = "";
   candidatos.forEach(cand => {
