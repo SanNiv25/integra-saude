@@ -258,12 +258,18 @@
                         </select>
                     </div>
 
-                    <div style="flex: 1; min-width: 150px;">
-                        <label
-                            style="font-size: 13px; font-weight: bold; color: #555; display: block; margin-bottom: 5px;">📅
-                            Data da consulta:</label>
-                        <input type="date" id="filtroDiaFinanceiro" onchange="carregarHistoricoFinanceiroAdmin()"
-                            style="width: 100%; padding: 10px; border-radius: 6px; border: 1px solid #ccc; outline: none; font-family: 'Montserrat', sans-serif;">
+                    <div style="display: flex; flex-direction: column; gap: 5px;">
+                        <label style="font-size: 13px; font-weight: bold; color: #0F4C5C;">📅 Período da
+                            consulta:</label>
+                        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                            <input type="date" id="filtroDataInicioFinanceiro" title="Data inicial"
+                                onchange="carregarHistoricoFinanceiroAdmin()"
+                                style="padding: 8px 12px; border: 1px solid #ccc; border-radius: 6px; font-size: 14px;" />
+                            <span style="font-size: 13px; color: #555; font-weight: bold;">até</span>
+                            <input type="date" id="filtroDataFimFinanceiro" title="Data final"
+                                onchange="carregarHistoricoFinanceiroAdmin()"
+                                style="padding: 8px 12px; border: 1px solid #ccc; border-radius: 6px; font-size: 14px;" />
+                        </div>
                     </div>
 
                     <div style="flex: 1; min-width: 150px;">

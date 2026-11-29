@@ -4123,7 +4123,12 @@ window.limparFiltrosFinanceiroAdmin = function () {
   document.getElementById("filtroDataFinanceiro").value = "recente";
   document.getElementById("filtroStatusFinanceiro").value = "";
   document.getElementById("filtroProfissionalFinanceiro").value = "";
-  document.getElementById("filtroDiaFinanceiro").value = "";
+
+  const inputInicio = document.getElementById("filtroDataInicioFinanceiro");
+  const inputFim = document.getElementById("filtroDataFimFinanceiro");
+  if (inputInicio) inputInicio.value = "";
+  if (inputFim) inputFim.value = "";
+
   window.carregarHistoricoFinanceiroAdmin();
 };
 
@@ -4775,7 +4780,14 @@ window.carregarHistoricoFinanceiroAdmin = async function () {
   const ordem = document.getElementById("filtroDataFinanceiro").value;
   const status = document.getElementById("filtroStatusFinanceiro").value;
   const profissional = document.getElementById("filtroProfissionalFinanceiro").value;
-  const dia = document.getElementById("filtroDiaFinanceiro").value; // formato AAAA-MM-DD
+
+  let dataInicio = document.getElementById("filtroDataInicioFinanceiro")?.value || "";
+  let dataFim = document.getElementById("filtroDataFimFinanceiro")?.value || "";
+
+  // Se o usuário preencher data final menor que a inicial, ajusta a ordem automaticamente
+  if (dataInicio && dataFim && dataInicio > dataFim) {
+    [dataInicio, dataFim] = [dataFim, dataInicio];
+  }
 
   container.innerHTML = "<p style='color: #666; text-align: center; padding: 20px;'>⏳ Carregando histórico financeiro...</p>";
 
@@ -4794,7 +4806,9 @@ window.carregarHistoricoFinanceiroAdmin = async function () {
     query = query.eq("status_geral", status);
   }
 
-  if (dia) query = query.eq("data", dia);
+  // Filtro por período ("De" até "Até")
+  if (dataInicio) query = query.gte("data", dataInicio);
+  if (dataFim) query = query.lte("data", dataFim);
 
   const [{ data: consultas, error }, { data: pacientes }] = await Promise.all([
     query,
