@@ -1953,26 +1953,49 @@ if (formContato) {
    🔹 PAINEL DO ADMINISTRADOR: APROVAR/RECUSAR FICHAS
 ===================================================== */
 
-// Monta a lista de fichas na tela do Admin buscando do Supabase
+// Monta a lista de fichas na tela do Admin buscando do Supabase (mais recentes primeiro)
 window.renderizarAdminCandidatos = async function () {
   const listaDiv = document.getElementById("listaCandidatos");
   if (!listaDiv) return;
 
-  const { data: candidatos, error } = await supabaseClient
-    .from("candidatos_espera")
-    .select("*");
+  listaDiv.innerHTML = "<p style='font-size: 16px; color: #555;'>⏳ Carregando fichas...</p>";
 
-  if (error || !candidatos || candidatos.length === 0) {
+  let { data: candidatos, error } = await supabaseClient
+    .from("candidatos_espera")
+    .select("*")
+    .order("created_at", { ascending: false });
+
+  // Fallback caso a coluna de timestamp na tabela tenha nome diferente de created_at
+  if (error && error.message && error.message.toLowerCase().includes("created_at")) {
+    ({ data: candidatos, error } = await supabaseClient
+      .from("candidatos_espera")
+      .select("*"));
+  }
+
+  if (error) {
+    console.error("Erro ao carregar candidatos:", error);
+    listaDiv.innerHTML = "<p style='font-size: 16px; color: #d9534f;'>Erro ao carregar as fichas da fila de espera.</p>";
+    return;
+  }
+
+  if (!candidatos || candidatos.length === 0) {
     listaDiv.innerHTML = "<p style='font-size: 18px; color: #555;'>Nenhuma ficha aguardando avaliação no momento.</p>";
     return;
   }
+
+  // Garante a ordenação do mais recente para o mais antigo mesmo se vier sem order do banco
+  candidatos.sort((a, b) => {
+    const tA = a.created_at ? new Date(a.created_at).getTime() : 0;
+    const tB = b.created_at ? new Date(b.created_at).getTime() : 0;
+    return tB - tA;
+  });
 
   listaDiv.innerHTML = "";
   candidatos.forEach(cand => {
     // 1. Formata a data de nascimento (YYYY-MM-DD para DD/MM/YYYY)
     let dataNascFormatada = "Não informada";
     if (cand.nascimento) {
-      const partes = cand.nascimento.split("-");
+      const partes = String(cand.nascimento).split("-");
       if (partes.length === 3) {
         dataNascFormatada = `${partes[2]}/${partes[1]}/${partes[0]}`;
       } else {
@@ -1991,39 +2014,57 @@ window.renderizarAdminCandidatos = async function () {
       comoConheceuStr = Array.isArray(cand.como_conheceu) ? cand.como_conheceu.join(', ') : cand.como_conheceu;
     }
 
+    // 4. Formata dia e hora em que a ficha foi enviada
+    let dataEnvioTexto = "Não informada";
+    const dataEnvioRaw = cand.created_at || cand.criado_em || cand.data_envio;
+    if (dataEnvioRaw) {
+      const dtEnvio = new Date(dataEnvioRaw);
+      if (!isNaN(dtEnvio.getTime())) {
+        const dataStr = dtEnvio.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+        const horaStr = dtEnvio.toLocaleTimeString("pt-BR", {
+          timeZone: "America/Sao_Paulo",
+          hour: "2-digit",
+          minute: "2-digit"
+        });
+        dataEnvioTexto = `${dataStr} às ${horaStr}`;
+      }
+    }
+
     listaDiv.innerHTML += `
       <div style="background: white; padding: 25px; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); border-left: 6px solid #f39c12; margin-bottom:15px;">
-        <h3 style="color: #0F4C5C; font-size: 22px; margin-bottom: 10px;">${cand.nome} <span style="font-size: 16px; color: #777;">(${cand.profissao})</span></h3>
+        <h3 style="color: #0F4C5C; font-size: 22px; margin-bottom: 10px;">${escaparHTML(cand.nome)} <span style="font-size: 16px; color: #777;">(${escaparHTML(cand.profissao)})</span></h3>
         
         <div style="display: flex; gap: 40px; margin-bottom: 20px; font-size: 14px; color: #444; flex-wrap: wrap;">
           <div>
-            <p><strong>CPF:</strong> ${cand.cpf}</p>
-            <p><strong>Data Nasc.:</strong> ${dataNascFormatada}</p>
-            <p><strong>Registro:</strong> ${cand.registro} - ${cand.estado}</p>
-            <p><strong>Experiência:</strong> ${cand.exp} anos</p>
+            <p><strong>CPF:</strong> ${escaparHTML(cand.cpf)}</p>
+            <p><strong>Data Nasc.:</strong> ${escaparHTML(dataNascFormatada)}</p>
+            <p><strong>Registro:</strong> ${escaparHTML(cand.registro)} - ${escaparHTML(cand.estado)}</p>
+            <p><strong>Experiência:</strong> ${escaparHTML(cand.exp)} anos</p>
           </div>
           <div>
-            <p><strong>Telefone:</strong> ${cand.telefone}</p>
-            <p><strong>E-mail:</strong> ${cand.email}</p>
-            <p><strong>Público:</strong> ${cand.publico}</p>
-            <p><strong>Atende Online?:</strong> ${atendeOnlineTexto}</p>
+            <p><strong>Telefone:</strong> ${escaparHTML(cand.telefone)}</p>
+            <p><strong>E-mail:</strong> ${escaparHTML(cand.email)}</p>
+            <p><strong>Público:</strong> ${escaparHTML(cand.publico)}</p>
+            <p><strong>Atende Online?:</strong> ${escaparHTML(atendeOnlineTexto)}</p>
           </div>
         </div>
         
-        <p style="font-size: 14px; color: #444; margin-bottom: 10px;"><strong>Áreas de atuação:</strong> ${cand.atuacao}</p>
-        <p style="font-size: 14px; color: #444; margin-bottom: 10px;"><strong>Como conheceu:</strong> ${comoConheceuStr}</p>
-        <p style="font-size: 14px; color: #444; margin-bottom: 20px;"><strong>Endereço:</strong> ${cand.rua}, ${cand.numero} ${cand.complemento ? ' - ' + cand.complemento : ''} - ${cand.bairro}, ${cand.cidade}/${cand.uf} (CEP: ${cand.cep})</p>
+        <p style="font-size: 14px; color: #444; margin-bottom: 10px;"><strong>Áreas de atuação:</strong> ${escaparHTML(cand.atuacao)}</p>
+        <p style="font-size: 14px; color: #444; margin-bottom: 10px;"><strong>Como conheceu:</strong> ${escaparHTML(comoConheceuStr)}</p>
+        <p style="font-size: 14px; color: #444; margin-bottom: 14px;"><strong>Endereço:</strong> ${escaparHTML(cand.rua)}, ${escaparHTML(cand.numero)} ${cand.complemento ? ' - ' + escaparHTML(cand.complemento) : ''} - ${escaparHTML(cand.bairro)}, ${escaparHTML(cand.cidade)}/${escaparHTML(cand.uf)} (CEP: ${escaparHTML(cand.cep)})</p>
         
-        ${cand.curriculo_path ? `<button onclick="abrirCurriculo('${cand.curriculo_path}')" style="background:#0F766E; color:white; border:none; padding:10px 20px; border-radius:6px; cursor:pointer; font-weight:bold; margin-bottom:15px;">📄 Ver currículo</button>` : ""}
+        <p style="font-size: 13px; color: #0F4C5C; margin-bottom: 12px;"><strong>🕒 Enviado em:</strong> ${escaparHTML(dataEnvioTexto)}</p>
+
+        ${cand.curriculo_path ? `<button onclick="abrirCurriculo('${escaparHTML(cand.curriculo_path)}')" style="background:#0F766E; color:white; border:none; padding:10px 20px; border-radius:6px; cursor:pointer; font-weight:bold; margin-bottom:15px;">📄 Ver currículo</button>` : ""}
         
         <div style="display: flex; gap: 15px;">
-          <button onclick='aprovarCandidato("${cand.cpf}")' style="background: #28a745; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: bold;">✅ CADASTRAR (Aprovar e Enviar Whats)</button>
-          <button onclick="recusarCandidato('${cand.cpf}')" style="background: #d9534f; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: bold;">❌ RECUSAR (Apagar e Enviar Whats)</button>
+          <button onclick='aprovarCandidato("${escaparHTML(cand.cpf)}")' style="background: #28a745; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: bold;">✅ CADASTRAR (Aprovar e Enviar Whats)</button>
+          <button onclick="recusarCandidato('${escaparHTML(cand.cpf)}')" style="background: #d9534f; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: bold;">❌ RECUSAR (Apagar e Enviar Whats)</button>
         </div>
       </div>
     `;
   });
-}
+};
 
 // Ação CADASTRAR (Aprovar)
 window.aprovarCandidato = async function (cpf) {
