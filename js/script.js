@@ -2672,14 +2672,39 @@ window.removerProfissional = async function (registro) {
   }
 }
 
-// OTIMIZADO: Admin Contatos (Mensagens recebidas pelo site com botões de resposta e encerrar)
+// Controla qual sub-aba está ativa em Mensagens Recebidas: 'ativas' ou 'encerradas'
+window.subAbaContatosAtual = "ativas";
+
+window.mudarSubAbaContatos = function (subAba) {
+  window.subAbaContatosAtual = subAba === "encerradas" ? "encerradas" : "ativas";
+
+  const btnAtivas = document.getElementById("btnAbaConversasAtivas");
+  const btnEncerradas = document.getElementById("btnAbaConversasEncerradas");
+
+  if (btnAtivas) {
+    const ativa = window.subAbaContatosAtual === "ativas";
+    btnAtivas.style.backgroundColor = ativa ? "#0F766E" : "#e2e8f0";
+    btnAtivas.style.color = ativa ? "#ffffff" : "#334155";
+  }
+
+  if (btnEncerradas) {
+    const ativa = window.subAbaContatosAtual === "encerradas";
+    btnEncerradas.style.backgroundColor = ativa ? "#475569" : "#e2e8f0";
+    btnEncerradas.style.color = ativa ? "#ffffff" : "#334155";
+  }
+
+  if (typeof window.renderizarAdminContatos === "function") {
+    window.renderizarAdminContatos();
+  }
+};
+
+// OTIMIZADO: Admin Contatos (Abas Conversas Ativas e Conversas Encerradas)
 window.renderizarAdminContatos = async function () {
   const listaDiv = document.getElementById("listaContatosAdmin");
   if (!listaDiv) return;
 
   listaDiv.innerHTML = "<p style='color: #666;'>Carregando mensagens...</p>";
 
-  // Tenta ordenar por created_at; se a coluna não existir, faz fallback sem ordenação
   let { data: mensagens, error } = await window.supabaseClient
     .from("mensagens_contato")
     .select("*")
@@ -2698,7 +2723,7 @@ window.renderizarAdminContatos = async function () {
 
   if (error) {
     console.error("Erro ao carregar mensagens:", error);
-    listaDiv.innerHTML = "<p style='color: #d9534f;'>Erro ao carregar as mensagens. Verifique a tabela 'mensagens_contato' e as políticas (RLS) no Supabase.</p>";
+    listaDiv.innerHTML = "<p style='color: #d9534f;'>Erro ao carregar as mensagens. Verifique se a tabela foi criada no Supabase.</p>";
     return;
   }
 
@@ -2708,8 +2733,22 @@ window.renderizarAdminContatos = async function () {
   }
 
   const encerradasLocais = JSON.parse(localStorage.getItem("conversasEncerradasContato") || "[]");
+  const abaAtual = window.subAbaContatosAtual === "encerradas" ? "encerradas" : "ativas";
 
-  mensagens.forEach(msg => {
+  const mensagensFiltradas = mensagens.filter(msg => {
+    const idSeguro = String(msg.id ?? "");
+    const estaEncerrada = Boolean(msg.encerrada) || encerradasLocais.includes(idSeguro);
+    return abaAtual === "encerradas" ? estaEncerrada : !estaEncerrada;
+  });
+
+  if (mensagensFiltradas.length === 0) {
+    listaDiv.innerHTML = abaAtual === "encerradas"
+      ? "<p style='color: #666;'>Nenhuma conversa encerrada até o momento.</p>"
+      : "<p style='color: #666;'>Nenhuma conversa ativa no momento.</p>";
+    return;
+  }
+
+  mensagensFiltradas.forEach(msg => {
     let dataFormatada = "Data desconhecida";
     const dataBruta = msg.created_at || msg.criado_em;
     if (dataBruta) {
@@ -2787,7 +2826,7 @@ window.renderizarAdminContatos = async function () {
 };
 
 window.encerrarConversaContato = async function (mensagemId, botaoElement) {
-  if (!confirm("Deseja encerrar esta conversa? Os botões de resposta ficarão inativos.")) {
+  if (!confirm("Deseja encerrar esta conversa? Ela será movida para Conversas Encerradas e os botões de resposta ficarão inativos.")) {
     return;
   }
 
