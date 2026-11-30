@@ -2679,16 +2679,26 @@ window.renderizarAdminContatos = async function () {
 
   listaDiv.innerHTML = "<p style='color: #666;'>Carregando mensagens...</p>";
 
-  const { data: mensagens, error } = await window.supabaseClient
+  // Tenta ordenar por created_at; se a coluna não existir, faz fallback sem ordenação
+  let { data: mensagens, error } = await window.supabaseClient
     .from("mensagens_contato")
     .select("*")
     .order("created_at", { ascending: false });
+
+  if (error) {
+    console.warn("Falha ao ordenar por created_at, tentando busca simples:", error);
+    const fallback = await window.supabaseClient
+      .from("mensagens_contato")
+      .select("*");
+    mensagens = fallback.data;
+    error = fallback.error;
+  }
 
   listaDiv.innerHTML = "";
 
   if (error) {
     console.error("Erro ao carregar mensagens:", error);
-    listaDiv.innerHTML = "<p style='color: #d9534f;'>Erro ao carregar as mensagens. Verifique se a tabela foi criada no Supabase.</p>";
+    listaDiv.innerHTML = "<p style='color: #d9534f;'>Erro ao carregar as mensagens. Verifique a tabela 'mensagens_contato' e as políticas (RLS) no Supabase.</p>";
     return;
   }
 
@@ -2701,31 +2711,35 @@ window.renderizarAdminContatos = async function () {
 
   mensagens.forEach(msg => {
     let dataFormatada = "Data desconhecida";
-    if (msg.created_at) {
-      const dataObj = new Date(msg.created_at);
-      dataFormatada =
-        dataObj.toLocaleDateString("pt-BR") +
-        " às " +
-        dataObj.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+    const dataBruta = msg.created_at || msg.criado_em;
+    if (dataBruta) {
+      const dataObj = new Date(dataBruta);
+      if (!Number.isNaN(dataObj.getTime())) {
+        dataFormatada =
+          dataObj.toLocaleDateString("pt-BR") +
+          " às " +
+          dataObj.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+      }
     }
 
-    const estaEncerrada = Boolean(msg.encerrada) || encerradasLocais.includes(String(msg.id));
+    const idSeguro = String(msg.id ?? "");
+    const estaEncerrada = Boolean(msg.encerrada) || encerradasLocais.includes(idSeguro);
 
     let telLimpo = String(msg.telefone || "").replace(/\D/g, "");
     if (telLimpo.length === 10 || telLimpo.length === 11) {
       telLimpo = "55" + telLimpo;
     }
 
-    const msgWhats = `Olá, ${msg.nome || "tudo bem"}! Aqui é da equipe Integra Saúde. Recebemos sua mensagem em nosso site sobre: "${msg.mensagem}" e estou entrando em contato para ajudá-lo(a).`;
+    const msgWhats = `Olá, ${msg.nome || "tudo bem"}! Aqui é da equipe Integra Saúde. Recebemos sua mensagem em nosso site sobre: "${msg.mensagem || ""}" e estou entrando em contato para ajudá-lo(a).`;
     const linkWhatsApp = `https://api.whatsapp.com/send?phone=${telLimpo}&text=${encodeURIComponent(msgWhats)}`;
 
-    const assuntoEmail = `Resposta ao seu contato - Integra Saúde`;
-    const corpoEmail = `Olá, ${msg.nome || ""}!\n\nRecebemos sua mensagem enviada através da nossa página de contato:\n\n"${msg.mensagem}"\n\nEstamos entrando em contato para ajudá-lo(a).`;
-    const linkEmail = `mailto:${msg.email}?subject=${encodeURIComponent(assuntoEmail)}&body=${encodeURIComponent(corpoEmail)}`;
+    const assuntoEmail = "Resposta ao seu contato - Integra Saúde";
+    const corpoEmail = `Olá, ${msg.nome || ""}!\n\nRecebemos sua mensagem enviada através da nossa página de contato:\n\n"${msg.mensagem || ""}"\n\nEstamos entrando em contato para ajudá-lo(a).`;
+    const linkEmail = `mailto:${encodeURIComponent(msg.email || "")}?subject=${encodeURIComponent(assuntoEmail)}&body=${encodeURIComponent(corpoEmail)}`;
 
     const estiloInativo = "opacity: 0.45; pointer-events: none; cursor: not-allowed; filter: grayscale(40%);";
 
-    const btnWhatsHTML = msg.telefone
+    const btnWhatsHTML = telLimpo
       ? estaEncerrada
         ? `<span aria-disabled="true" style="background-color: #25D366; color: white; padding: 8px 16px; border-radius: 5px; font-size: 13px; font-weight: bold; display: inline-flex; align-items: center; gap: 6px; ${estiloInativo}">💬 Responder via WhatsApp</span>`
         : `<a href="${linkWhatsApp}" target="_blank" rel="noopener noreferrer" style="background-color: #25D366; color: white; padding: 8px 16px; border-radius: 5px; text-decoration: none; font-size: 13px; font-weight: bold; display: inline-flex; align-items: center; gap: 6px;">💬 Responder via WhatsApp</a>`
@@ -2739,7 +2753,7 @@ window.renderizarAdminContatos = async function () {
 
     const btnEncerrarHTML = estaEncerrada
       ? `<button type="button" disabled style="background-color: #6c757d; color: white; border: none; padding: 8px 14px; border-radius: 5px; font-size: 13px; font-weight: bold; cursor: not-allowed; opacity: 0.8;">🔒 Conversa Encerrada</button>`
-      : `<button type="button" onclick="encerrarConversaContato('${escaparHTML(msg.id)}', this)" style="background-color: #d9534f; color: white; border: none; padding: 8px 14px; border-radius: 5px; font-size: 13px; font-weight: bold; cursor: pointer;">🔒 Encerrar conversa</button>`;
+      : `<button type="button" data-msg-id="${escaparHTML(idSeguro)}" onclick="encerrarConversaContato(this.dataset.msgId, this)" style="background-color: #d9534f; color: white; border: none; padding: 8px 14px; border-radius: 5px; font-size: 13px; font-weight: bold; cursor: pointer;">🔒 Encerrar conversa</button>`;
 
     const badgeEncerradaHTML = estaEncerrada
       ? `<span style="background: #fdecea; color: #b71c1c; border: 1px solid #f5c2c7; padding: 3px 10px; border-radius: 12px; font-size: 11px; font-weight: bold;">Encerrada</span>`
@@ -2750,16 +2764,16 @@ window.renderizarAdminContatos = async function () {
         <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 15px; gap: 10px; flex-wrap: wrap;">
           <div>
             <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 5px; flex-wrap: wrap;">
-              <h3 style="font-size: 18px; color: #0F4C5C; margin: 0;">👤 ${escaparHTML(msg.nome)}</h3>
+              <h3 style="font-size: 18px; color: #0F4C5C; margin: 0;">👤 ${escaparHTML(msg.nome || "Sem nome")}</h3>
               ${badgeEncerradaHTML}
             </div>
-            <p style="font-size: 13px; color: #555; margin: 0;"><strong>📞 Telefone:</strong> ${escaparHTML(msg.telefone)} &nbsp;|&nbsp; <strong>✉️ E-mail:</strong> ${escaparHTML(msg.email)}</p>
+            <p style="font-size: 13px; color: #555; margin: 0;"><strong>📞 Telefone:</strong> ${escaparHTML(msg.telefone || "Não informado")} &nbsp;|&nbsp; <strong>✉️ E-mail:</strong> ${escaparHTML(msg.email || "Não informado")}</p>
           </div>
           <span style="font-size: 12px; color: #888; font-weight: bold;">🗓️ ${dataFormatada}</span>
         </div>
 
         <div style="background: #f4f9f9; padding: 15px; border-radius: 6px; border: 1px solid #cce3e6; margin-bottom: 15px;">
-          <p style="font-size: 14px; color: #333; line-height: 1.5; margin: 0; white-space: pre-wrap;">${escaparHTML(msg.mensagem)}</p>
+          <p style="font-size: 14px; color: #333; line-height: 1.5; margin: 0; white-space: pre-wrap;">${escaparHTML(msg.mensagem || "")}</p>
         </div>
 
         <div style="display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap;">
@@ -2790,7 +2804,6 @@ window.encerrarConversaContato = async function (mensagemId, botaoElement) {
       .eq("id", mensagemId);
 
     if (error) {
-      // Fallback local caso a coluna 'encerrada' ainda não tenha sido criada no Supabase
       console.warn("Coluna 'encerrada' não encontrada ou erro no update, salvando localmente:", error);
       const atuais = JSON.parse(localStorage.getItem("conversasEncerradasContato") || "[]");
       if (!atuais.includes(String(mensagemId))) {
