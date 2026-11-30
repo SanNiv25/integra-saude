@@ -2672,210 +2672,146 @@ window.removerProfissional = async function (registro) {
   }
 }
 
-// Controla qual sub-aba está ativa em Mensagens Recebidas: 'ativas' ou 'encerradas'
-window.subAbaContatosAtual = "ativas";
+/* =====================================================
+   🔹 PAINEL DO ADMINISTRADOR: MENSAGENS DE CONTATO
+===================================================== */
 
-window.mudarSubAbaContatos = function (subAba) {
-  window.subAbaContatosAtual = subAba === "encerradas" ? "encerradas" : "ativas";
+// Variável global para controlar qual aba está ativa
+window.abaMensagensAdmin = "ativo";
 
-  const btnAtivas = document.getElementById("btnAbaConversasAtivas");
-  const btnEncerradas = document.getElementById("btnAbaConversasEncerradas");
+// Função para alternar entre as abas "Ativas" e "Encerradas"
+window.mudarAbaMensagens = function (novaAba) {
+  window.abaMensagensAdmin = novaAba;
 
-  if (btnAtivas) {
-    const ativa = window.subAbaContatosAtual === "ativas";
-    btnAtivas.style.backgroundColor = ativa ? "#0F766E" : "#e2e8f0";
-    btnAtivas.style.color = ativa ? "#ffffff" : "#334155";
+  // Atualiza o visual dos botões das abas
+  const btnAtivas = document.getElementById("btn-tabMsgAtivas");
+  const btnEncerradas = document.getElementById("btn-tabMsgEncerradas");
+
+  if (btnAtivas && btnEncerradas) {
+    if (novaAba === "ativo") {
+      btnAtivas.style.borderBottom = "3px solid #0F766E";
+      btnAtivas.style.color = "#0F766E";
+      btnAtivas.style.fontWeight = "bold";
+
+      btnEncerradas.style.borderBottom = "none";
+      btnEncerradas.style.color = "#777";
+      btnEncerradas.style.fontWeight = "normal";
+    } else {
+      btnEncerradas.style.borderBottom = "3px solid #0F766E";
+      btnEncerradas.style.color = "#0F766E";
+      btnEncerradas.style.fontWeight = "bold";
+
+      btnAtivas.style.borderBottom = "none";
+      btnAtivas.style.color = "#777";
+      btnAtivas.style.fontWeight = "normal";
+    }
   }
 
-  if (btnEncerradas) {
-    const ativa = window.subAbaContatosAtual === "encerradas";
-    btnEncerradas.style.backgroundColor = ativa ? "#475569" : "#e2e8f0";
-    btnEncerradas.style.color = ativa ? "#ffffff" : "#334155";
-  }
-
-  if (typeof window.renderizarAdminContatos === "function") {
-    window.renderizarAdminContatos();
-  }
+  // Recarrega a lista com o novo filtro
+  window.carregarMensagensAdmin();
 };
 
-// OTIMIZADO: Admin Contatos (Abas Conversas Ativas e Conversas Encerradas com contagem)
-window.renderizarAdminContatos = async function () {
-  const listaDiv = document.getElementById("listaContatosAdmin");
-  if (!listaDiv) return;
+// Função principal que busca e desenha as mensagens na tela
+window.carregarMensagensAdmin = async function () {
+  const container = document.getElementById("listaContatosAdmin");
+  if (!container) return;
 
-  listaDiv.innerHTML = "<p style='color: #666;'>Carregando mensagens...</p>";
+  container.innerHTML = "<p>⏳ Carregando mensagens...</p>";
 
-  let { data: mensagens, error } = await window.supabaseClient
+  // Busca todas as mensagens, das mais recentes para as mais antigas
+  const { data: mensagens, error } = await supabaseClient
     .from("mensagens_contato")
     .select("*")
     .order("created_at", { ascending: false });
 
   if (error) {
-    console.warn("Falha ao ordenar por created_at, tentando busca simples:", error);
-    const fallback = await window.supabaseClient
-      .from("mensagens_contato")
-      .select("*");
-    mensagens = fallback.data;
-    error = fallback.error;
-  }
-
-  listaDiv.innerHTML = "";
-
-  if (error) {
-    console.error("Erro ao carregar mensagens:", error);
-    listaDiv.innerHTML = "<p style='color: #d9534f;'>Erro ao carregar as mensagens. Verifique se a tabela foi criada no Supabase.</p>";
+    console.error("Erro ao buscar mensagens:", error);
+    container.innerHTML = "<p style='color: red;'>Erro ao carregar mensagens. Verifique o console.</p>";
     return;
   }
 
-  if (!mensagens || mensagens.length === 0) {
-    const spanAtivas = document.getElementById("countConversasAtivas");
-    const spanEncerradas = document.getElementById("countConversasEncerradas");
-    if (spanAtivas) spanAtivas.textContent = "0";
-    if (spanEncerradas) spanEncerradas.textContent = "0";
-    listaDiv.innerHTML = "<p>Nenhuma mensagem de contato recebida até o momento.</p>";
-    return;
-  }
-
-  const encerradasLocais = JSON.parse(localStorage.getItem("conversasEncerradasContato") || "[]");
-
-  const ativasLista = [];
-  const encerradasLista = [];
-
-  mensagens.forEach(msg => {
-    const idSeguro = String(msg.id ?? "");
-    const estaEncerrada = Boolean(msg.encerrada) || encerradasLocais.includes(idSeguro);
-    if (estaEncerrada) {
-      encerradasLista.push(msg);
-    } else {
-      ativasLista.push(msg);
-    }
+  // Filtra de acordo com a aba selecionada (Ativa ou Encerrada)
+  const filtradas = mensagens.filter(msg => {
+    // Se a coluna status não existir, ele assume que é 'ativo' para não quebrar
+    const statusMsg = msg.status || "ativo";
+    return statusMsg === window.abaMensagensAdmin;
   });
 
-  const spanAtivas = document.getElementById("countConversasAtivas");
-  const spanEncerradas = document.getElementById("countConversasEncerradas");
-  if (spanAtivas) spanAtivas.textContent = String(ativasLista.length);
-  if (spanEncerradas) spanEncerradas.textContent = String(encerradasLista.length);
-
-  const abaAtual = window.subAbaContatosAtual === "encerradas" ? "encerradas" : "ativas";
-  const mensagensFiltradas = abaAtual === "encerradas" ? encerradasLista : ativasLista;
-
-  if (mensagensFiltradas.length === 0) {
-    listaDiv.innerHTML = abaAtual === "encerradas"
-      ? "<p style='color: #666;'>Nenhuma conversa encerrada até o momento.</p>"
-      : "<p style='color: #666;'>Nenhuma conversa ativa no momento.</p>";
+  if (filtradas.length === 0) {
+    container.innerHTML = `<p style="color: #666; padding: 20px;">Nenhuma mensagem ${window.abaMensagensAdmin === 'ativo' ? 'ativa' : 'encerrada'} no momento.</p>`;
     return;
   }
 
-  mensagensFiltradas.forEach(msg => {
-    let dataFormatada = "Data desconhecida";
-    const dataBruta = msg.created_at || msg.criado_em;
-    if (dataBruta) {
-      const dataObj = new Date(dataBruta);
-      if (!Number.isNaN(dataObj.getTime())) {
-        dataFormatada =
-          dataObj.toLocaleDateString("pt-BR") +
-          " às " +
-          dataObj.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-      }
+  let html = "";
+  filtradas.forEach(msg => {
+    // Formata a data de envio
+    const data = new Date(msg.created_at).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+
+    // Limpa o telefone para usar no link do WhatsApp
+    const telefoneLimpo = (msg.telefone || "").replace(/\D/g, "");
+    const linkWhats = `https://wa.me/55${telefoneLimpo}?text=Ol%C3%A1%20${encodeURIComponent(msg.nome)}!%20Aqui%20%C3%A9%20da%20equipe%20Integra%20Sa%C3%BAde.`;
+
+    // Monta os botões dependendo do status
+    let botoesAcao = "";
+    if (window.abaMensagensAdmin === "ativo") {
+      botoesAcao = `
+        <a href="${linkWhats}" target="_blank" style="background: #25D366; color: white; padding: 10px 15px; border-radius: 6px; text-decoration: none; font-weight: bold; display: inline-flex; align-items: center; gap: 5px;">
+          📱 Responder no WhatsApp
+        </a>
+        <a href="mailto:${msg.email}?subject=Resposta%20-%20Integra%20Sa%C3%BAde" style="background: #EA4335; color: white; padding: 10px 15px; border-radius: 6px; text-decoration: none; font-weight: bold; display: inline-flex; align-items: center; gap: 5px; margin-left: 10px;">
+          ✉️ Responder por E-mail
+        </a>
+        <button onclick="encerrarConversaAdmin('${msg.id}')" style="background: #888; color: white; padding: 10px 15px; border-radius: 6px; border: none; cursor: pointer; font-weight: bold; margin-left: 10px; display: inline-flex; align-items: center; gap: 5px;">
+          🔒 Encerrar Conversa
+        </button>
+      `;
+    } else {
+      botoesAcao = `
+        <span style="color: #d9534f; font-weight: bold; display: inline-flex; align-items: center; gap: 5px;">🔒 Conversa Encerrada</span>
+      `;
     }
 
-    const idSeguro = String(msg.id ?? "");
-    const estaEncerrada = abaAtual === "encerradas";
-
-    let telLimpo = String(msg.telefone || "").replace(/\D/g, "");
-    if (telLimpo.length === 10 || telLimpo.length === 11) {
-      telLimpo = "55" + telLimpo;
-    }
-
-    const msgWhats = `Olá, ${msg.nome || "tudo bem"}! Aqui é da equipe Integra Saúde. Recebemos sua mensagem em nosso site sobre: "${msg.mensagem || ""}" e estou entrando em contato para ajudá-lo(a).`;
-    const linkWhatsApp = `https://api.whatsapp.com/send?phone=${telLimpo}&text=${encodeURIComponent(msgWhats)}`;
-
-    const assuntoEmail = "Resposta ao seu contato - Integra Saúde";
-    const corpoEmail = `Olá, ${msg.nome || ""}!\n\nRecebemos sua mensagem enviada através da nossa página de contato:\n\n"${msg.mensagem || ""}"\n\nEstamos entrando em contato para ajudá-lo(a).`;
-    const linkEmail = `mailto:${encodeURIComponent(msg.email || "")}?subject=${encodeURIComponent(assuntoEmail)}&body=${encodeURIComponent(corpoEmail)}`;
-
-    const estiloInativo = "opacity: 0.45; pointer-events: none; cursor: not-allowed; filter: grayscale(40%);";
-
-    const btnWhatsHTML = telLimpo
-      ? estaEncerrada
-        ? `<span aria-disabled="true" style="background-color: #25D366; color: white; padding: 8px 16px; border-radius: 5px; font-size: 13px; font-weight: bold; display: inline-flex; align-items: center; gap: 6px; ${estiloInativo}">💬 Responder via WhatsApp</span>`
-        : `<a href="${linkWhatsApp}" target="_blank" rel="noopener noreferrer" style="background-color: #25D366; color: white; padding: 8px 16px; border-radius: 5px; text-decoration: none; font-size: 13px; font-weight: bold; display: inline-flex; align-items: center; gap: 6px;">💬 Responder via WhatsApp</a>`
-      : "";
-
-    const btnEmailHTML = msg.email
-      ? estaEncerrada
-        ? `<span aria-disabled="true" style="background-color: #0F766E; color: white; padding: 8px 16px; border-radius: 5px; font-size: 13px; font-weight: bold; display: inline-flex; align-items: center; gap: 6px; ${estiloInativo}">✉️ Responder via E-mail</span>`
-        : `<a href="${linkEmail}" style="background-color: #0F766E; color: white; padding: 8px 16px; border-radius: 5px; text-decoration: none; font-size: 13px; font-weight: bold; display: inline-flex; align-items: center; gap: 6px;">✉️ Responder via E-mail</a>`
-      : "";
-
-    const btnEncerrarHTML = estaEncerrada
-      ? `<button type="button" disabled style="background-color: #6c757d; color: white; border: none; padding: 8px 14px; border-radius: 5px; font-size: 13px; font-weight: bold; cursor: not-allowed; opacity: 0.8;">🔒 Conversa Encerrada</button>`
-      : `<button type="button" data-msg-id="${escaparHTML(idSeguro)}" onclick="encerrarConversaContato(this.dataset.msgId, this)" style="background-color: #d9534f; color: white; border: none; padding: 8px 14px; border-radius: 5px; font-size: 13px; font-weight: bold; cursor: pointer;">🔒 Encerrar conversa</button>`;
-
-    const badgeEncerradaHTML = estaEncerrada
-      ? `<span style="background: #fdecea; color: #b71c1c; border: 1px solid #f5c2c7; padding: 3px 10px; border-radius: 12px; font-size: 11px; font-weight: bold;">Encerrada</span>`
-      : "";
-
-    listaDiv.innerHTML += `
-      <div style="background: white; padding: 20px; border-radius: 8px; border-left: 5px solid ${estaEncerrada ? "#999" : "#0F766E"}; box-shadow: 0 2px 8px rgba(0,0,0,0.05); border: 1px solid #eee; margin-bottom: 15px; ${estaEncerrada ? "background-color: #fafafa;" : ""}">
-        <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 15px; gap: 10px; flex-wrap: wrap;">
+    html += `
+      <div style="background: white; padding: 20px; border-radius: 8px; border-left: 5px solid ${window.abaMensagensAdmin === 'ativo' ? '#3498db' : '#999'}; box-shadow: 0 2px 5px rgba(0,0,0,0.05); margin-bottom: 15px;">
+        
+        <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 10px;">
           <div>
-            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 5px; flex-wrap: wrap;">
-              <h3 style="font-size: 18px; color: #0F4C5C; margin: 0;">👤 ${escaparHTML(msg.nome || "Sem nome")}</h3>
-              ${badgeEncerradaHTML}
-            </div>
-            <p style="font-size: 13px; color: #555; margin: 0;"><strong>📞 Telefone:</strong> ${escaparHTML(msg.telefone || "Não informado")} &nbsp;|&nbsp; <strong>✉️ E-mail:</strong> ${escaparHTML(msg.email || "Não informado")}</p>
+            <h3 style="margin: 0; color: #0F4C5C; font-size: 18px;">${msg.nome}</h3>
+            <p style="margin: 5px 0; font-size: 13px; color: #666;">📞 ${msg.telefone} | ✉️ ${msg.email}</p>
           </div>
-          <span style="font-size: 12px; color: #888; font-weight: bold;">🗓️ ${dataFormatada}</span>
+          <span style="font-size: 12px; color: #888; background: #f0f0f0; padding: 4px 8px; border-radius: 4px;">${data}</span>
         </div>
 
-        <div style="background: #f4f9f9; padding: 15px; border-radius: 6px; border: 1px solid #cce3e6; margin-bottom: 15px;">
-          <p style="font-size: 14px; color: #333; line-height: 1.5; margin: 0; white-space: pre-wrap;">${escaparHTML(msg.mensagem || "")}</p>
-        </div>
+        <p style="background: #f4f9f9; padding: 15px; border-radius: 6px; font-size: 14px; line-height: 1.5; color: #333; margin-bottom: 15px;">
+          "${msg.mensagem}"
+        </p>
 
-        <div style="display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap;">
-          ${btnWhatsHTML}
-          ${btnEmailHTML}
-          ${btnEncerrarHTML}
+        <div style="display: flex; flex-wrap: wrap; gap: 5px;">
+          ${botoesAcao}
         </div>
       </div>
     `;
   });
+
+  container.innerHTML = html;
 };
 
-window.encerrarConversaContato = async function (mensagemId, botaoElement) {
-  if (!confirm("Deseja encerrar esta conversa? Ela será movida para Conversas Encerradas e os botões de resposta ficarão inativos.")) {
-    return;
-  }
+// Função acionada pelo botão "Encerrar Conversa"
+window.encerrarConversaAdmin = async function (id) {
+  if (confirm("Tem certeza que deseja encerrar esta conversa? Os botões de resposta serão desativados.")) {
 
-  const textoOriginal = botaoElement ? botaoElement.innerText : "";
-  if (botaoElement) {
-    botaoElement.innerText = "⏳ Encerrando...";
-    botaoElement.disabled = true;
-  }
-
-  try {
-    const { error } = await window.supabaseClient
+    // Atualiza a coluna 'status' da tabela para 'encerrado'
+    const { error } = await supabaseClient
       .from("mensagens_contato")
-      .update({ encerrada: true })
-      .eq("id", mensagemId);
+      .update({ status: "encerrado" })
+      .eq("id", id);
 
     if (error) {
-      console.warn("Coluna 'encerrada' não encontrada ou erro no update, salvando localmente:", error);
-      const atuais = JSON.parse(localStorage.getItem("conversasEncerradasContato") || "[]");
-      if (!atuais.includes(String(mensagemId))) {
-        atuais.push(String(mensagemId));
-        localStorage.setItem("conversasEncerradasContato", JSON.stringify(atuais));
-      }
-    }
-
-    await window.renderizarAdminContatos();
-  } catch (err) {
-    console.error("Erro ao encerrar conversa:", err);
-    alert("❌ Não foi possível encerrar a conversa.");
-    if (botaoElement) {
-      botaoElement.innerText = textoOriginal;
-      botaoElement.disabled = false;
+      console.error("Erro ao encerrar conversa:", error);
+      alert("Erro ao encerrar a conversa. Certifique-se de que a coluna 'status' existe na tabela 'mensagens_contato' do Supabase.");
+    } else {
+      // Se deu certo, recarrega a lista para a mensagem sumir da aba "Ativas"
+      window.carregarMensagensAdmin();
     }
   }
 };

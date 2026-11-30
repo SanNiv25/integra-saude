@@ -292,26 +292,23 @@
                 </div>
             </section>
 
-            <!-- 👇 NOVA ABA DE CONTATOS ABAIXO DO FINANCEIRO 👇 -->
             <section id="abaContatos" class="hidden">
-                <h2 style="color: #0F4C5C; margin-bottom: 20px; border-bottom: 2px solid #ddd; padding-bottom: 10px;">📩
-                    Mensagens Recebidas</h2>
-                <p style="color: #666; margin-bottom: 20px;">Acompanhe aqui todas as dúvidas e mensagens enviadas pelos
-                    pacientes através da página de contato do site.</p>
+                <h2>📩 Mensagens Recebidas</h2>
 
-                <div style="display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap;">
-                    <button type="button" id="btnAbaConversasAtivas" onclick="mudarSubAbaContatos('ativas')"
-                        style="background-color: #0F766E; color: white; border: none; padding: 10px 18px; border-radius: 6px; font-size: 14px; font-weight: bold; cursor: pointer;">
-                        💬 Conversas Ativas (<span id="countConversasAtivas">0</span>)
+                <!-- Abas -->
+                <div style="display: flex; gap: 15px; border-bottom: 2px solid #ddd; margin-bottom: 20px;">
+                    <button id="btn-tabMsgAtivas" onclick="mudarAbaMensagens('ativo')"
+                        style="background: none; border: none; padding: 10px 5px; font-size: 14px; cursor: pointer; border-bottom: 3px solid #0F766E; color: #0F766E; font-weight: bold;">
+                        📥 Ativas
                     </button>
-                    <button type="button" id="btnAbaConversasEncerradas" onclick="mudarSubAbaContatos('encerradas')"
-                        style="background-color: #e2e8f0; color: #334155; border: none; padding: 10px 18px; border-radius: 6px; font-size: 14px; font-weight: bold; cursor: pointer;">
-                        🔒 Conversas Encerradas (<span id="countConversasEncerradas">0</span>)
+                    <button id="btn-tabMsgEncerradas" onclick="mudarAbaMensagens('encerrado')"
+                        style="background: none; border: none; padding: 10px 5px; font-size: 14px; cursor: pointer; color: #777;">
+                        🔒 Encerradas
                     </button>
                 </div>
 
-                <div id="listaContatosAdmin" style="display: flex; flex-direction: column; gap: 15px;">
-                </div>
+                <!-- Onde as mensagens vão aparecer -->
+                <div id="listaContatosAdmin" style="display: flex; flex-direction: column; gap: 15px;"></div>
             </section>
 
         </main>
