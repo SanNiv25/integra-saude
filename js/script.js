@@ -2698,7 +2698,7 @@ window.mudarSubAbaContatos = function (subAba) {
   }
 };
 
-// OTIMIZADO: Admin Contatos (Abas Conversas Ativas e Conversas Encerradas)
+// OTIMIZADO: Admin Contatos (Abas Conversas Ativas e Conversas Encerradas com contagem)
 window.renderizarAdminContatos = async function () {
   const listaDiv = document.getElementById("listaContatosAdmin");
   if (!listaDiv) return;
@@ -2728,18 +2728,36 @@ window.renderizarAdminContatos = async function () {
   }
 
   if (!mensagens || mensagens.length === 0) {
+    const spanAtivas = document.getElementById("countConversasAtivas");
+    const spanEncerradas = document.getElementById("countConversasEncerradas");
+    if (spanAtivas) spanAtivas.textContent = "0";
+    if (spanEncerradas) spanEncerradas.textContent = "0";
     listaDiv.innerHTML = "<p>Nenhuma mensagem de contato recebida até o momento.</p>";
     return;
   }
 
   const encerradasLocais = JSON.parse(localStorage.getItem("conversasEncerradasContato") || "[]");
-  const abaAtual = window.subAbaContatosAtual === "encerradas" ? "encerradas" : "ativas";
 
-  const mensagensFiltradas = mensagens.filter(msg => {
+  const ativasLista = [];
+  const encerradasLista = [];
+
+  mensagens.forEach(msg => {
     const idSeguro = String(msg.id ?? "");
     const estaEncerrada = Boolean(msg.encerrada) || encerradasLocais.includes(idSeguro);
-    return abaAtual === "encerradas" ? estaEncerrada : !estaEncerrada;
+    if (estaEncerrada) {
+      encerradasLista.push(msg);
+    } else {
+      ativasLista.push(msg);
+    }
   });
+
+  const spanAtivas = document.getElementById("countConversasAtivas");
+  const spanEncerradas = document.getElementById("countConversasEncerradas");
+  if (spanAtivas) spanAtivas.textContent = String(ativasLista.length);
+  if (spanEncerradas) spanEncerradas.textContent = String(encerradasLista.length);
+
+  const abaAtual = window.subAbaContatosAtual === "encerradas" ? "encerradas" : "ativas";
+  const mensagensFiltradas = abaAtual === "encerradas" ? encerradasLista : ativasLista;
 
   if (mensagensFiltradas.length === 0) {
     listaDiv.innerHTML = abaAtual === "encerradas"
@@ -2762,7 +2780,7 @@ window.renderizarAdminContatos = async function () {
     }
 
     const idSeguro = String(msg.id ?? "");
-    const estaEncerrada = Boolean(msg.encerrada) || encerradasLocais.includes(idSeguro);
+    const estaEncerrada = abaAtual === "encerradas";
 
     let telLimpo = String(msg.telefone || "").replace(/\D/g, "");
     if (telLimpo.length === 10 || telLimpo.length === 11) {
