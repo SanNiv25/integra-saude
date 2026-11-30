@@ -805,40 +805,43 @@ document.addEventListener("DOMContentLoaded", async function () {
     });
   }
 
-  // --- MÁSCARAS E OUTRAS LÓGICAS DOM ---
-  const container = document.getElementById("profissionaisContainer");
-  if (container) {
-    function criarTurnosHTML(turnos) {
-      const icone = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`;
-      const nomes = { manha: "Manhã", tarde: "Tarde", noite: "Noite" };
-      let html = `<div class="pf-turnos">`;
-      turnos.forEach(turno => {
-        if (nomes[turno]) html += `<span class="pf-turno">${icone} ${nomes[turno]}</span>`;
-      });
-      html += `</div>`;
-      return html;
-    }
+  /* =====================================================
+   🔹 VITRINE DE PROFISSIONAIS (GLOBAL)
+===================================================== */
+  function criarTurnosHTML(turnos) {
+    const icone = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`;
+    const nomes = { manha: "Manhã", tarde: "Tarde", noite: "Noite" };
+    let html = `<div class="pf-turnos">`;
+    (turnos || []).forEach(turno => {
+      if (nomes[turno]) html += `<span class="pf-turno">${icone} ${nomes[turno]}</span>`;
+    });
+    html += `</div>`;
+    return html;
+  }
 
-    // 👇 OTIMIZAÇÃO: A vitrine agora puxa direto do banco de dados 👇
-    window.carregarProfissionais = async function (especialidade) {
+  window.carregarProfissionais = async function (especialidade = "psicologia") {
+    const container = document.getElementById("profissionaisContainer");
+    if (!container) return;
+
+    container.innerHTML = `<p style="grid-column: 1 / -1; color: #555; padding: 20px;">Carregando profissionais...</p>`;
+
+    try {
       const profissionais = await buscarProfissionais();
-      const container = document.getElementById("profissionaisContainer");
-      if (!container) return;
       container.innerHTML = "";
 
-      let filtrados = profissionais.filter(p => {
+      const busca = String(especialidade || "psicologia").toLowerCase();
+
+      const filtrados = (profissionais || []).filter(p => {
         if (!p.especialidade) return false;
-        let esp = p.especialidade.toLowerCase();
-        let busca = especialidade.toLowerCase();
-        if (busca === 'psicologia') return esp.includes('psic');
-        if (busca === 'nutricao') return esp.includes('nutri');
-        if (busca === 'fono') return esp.includes('fono');
+        const esp = p.especialidade.toLowerCase();
+        if (busca === "psicologia" || busca.includes("psic")) return esp.includes("psic");
+        if (busca === "nutricao" || busca === "nutrição" || busca.includes("nutri")) return esp.includes("nutri");
+        if (busca === "fono" || busca.includes("fono")) return esp.includes("fono");
         return esp === busca;
       });
 
-      // 👇 Verifica se o paciente está no MODO PACOTE 👇
       const urlParams = new URLSearchParams(window.location.search);
-      const is_pacote = urlParams.get('tipo') === 'pacote';
+      const is_pacote = urlParams.get("tipo") === "pacote";
 
       if (filtrados.length > 0) {
         let cardsHtml = "";
@@ -847,72 +850,76 @@ document.addEventListener("DOMContentLoaded", async function () {
           const nomeExibido = prof.nome || "Profissional";
           const descricao = prof.miniBio || "Profissional de excelência cadastrado na Integra Saúde.";
           const turnos = (prof.agenda && prof.agenda.turnos) ? prof.agenda.turnos : ["manha", "tarde", "noite"];
-          const precoPacote = parseFloat(prof.valor_pacote || 0).toFixed(2).replace('.', ',');
-          let ehNutricao = (prof.especialidade || "").toLowerCase().includes("nutri");
+          const ehNutricao = (prof.especialidade || "").toLowerCase().includes("nutri");
 
-          // 👇 Foto do profissional (ou a logo, se ainda não tiver foto) 👇
           const fotoHtml = prof.imagem_url
-            ? `<img class="pf-card-foto" src="${prof.imagem_url}" alt="${nomeExibido}">`
+            ? `<img class="pf-card-foto" src="${escaparHTML(prof.imagem_url)}" alt="${escaparHTML(nomeExibido)}">`
             : `<div class="pf-card-foto pf-card-foto--vazia"><img src="img/logo-integra.png" alt=""></div>`;
 
-          // 👇 Se for Nutrição, esconde a linha do pacote 👇
           let htmlPacote = "";
           if (is_pacote && ehNutricao) {
             htmlPacote = `<p class="pf-pacote pf-pacote--off">🚫 Indisponível para Pacotes</p>`;
           }
 
-          // 👇 Se for pacote e o médico for nutricionista, bloqueia o botão! 👇
-          let botaoAgendarHtml = `<a href="javascript:void(0)" class="pf-btn" onclick="abrirAgenda('${prof.nome}')">Agendar Consulta <span aria-hidden="true">›</span></a>`;
-
+          let botaoAgendarHtml = `<a href="javascript:void(0)" class="pf-btn" onclick="abrirAgenda('${escaparHTML(nomeExibido).replace(/'/g, "\\'")}')">Agendar Consulta <span aria-hidden="true">›</span></a>`;
           if (is_pacote && ehNutricao) {
             botaoAgendarHtml = `<a href="javascript:void(0)" class="pf-btn pf-btn--off" onclick="alert('Pacotes promocionais são válidos apenas para Psicologia e Fonoaudiologia.')">Indisponível</a>`;
           }
 
           cardsHtml += `
-              <div class="pf-card">
-                ${fotoHtml}
-                <div class="pf-card-info">
-                  <h3>${nomeExibido}</h3>
-                  <p class="pf-esp">${prof.especialidade}</p>
-                  ${prof.registro ? `<p class="pf-registro">${prof.registro}</p>` : ""}
-                  <p class="pf-desc">${descricao}</p>
-                  ${htmlPacote}
-                  ${criarTurnosHTML(turnos)}
-                  ${botaoAgendarHtml}
-                </div>
-              </div>
-            `;
+          <div class="pf-card">
+            ${fotoHtml}
+            <div class="pf-card-info">
+              <h3>${escaparHTML(nomeExibido)}</h3>
+              <p class="pf-esp">${escaparHTML(prof.especialidade)}</p>
+              ${prof.registro ? `<p class="pf-registro">${escaparHTML(prof.registro)}</p>` : ""}
+              <p class="pf-desc">${escaparHTML(descricao)}</p>
+              ${htmlPacote}
+              ${criarTurnosHTML(turnos)}
+              ${botaoAgendarHtml}
+            </div>
+          </div>
+        `;
         });
 
         container.innerHTML = cardsHtml;
       } else {
-        container.innerHTML = `<p>Nenhum profissional de <strong>${especialidade}</strong> cadastrado no momento.</p>`;
+        container.innerHTML = `<p style="grid-column: 1 / -1; color: #555; padding: 20px;">Nenhum profissional de <strong>${escaparHTML(especialidade)}</strong> cadastrado no momento.</p>`;
       }
+    } catch (err) {
+      console.error("Erro ao carregar vitrine de profissionais:", err);
+      container.innerHTML = `<p style="grid-column: 1 / -1; color: #d9534f; padding: 20px;">Não foi possível carregar os profissionais no momento.</p>`;
+    }
+  };
+
+  window.mostrarEspecialidade = async function (especialidade = "psicologia", botaoClicado = null) {
+    const abas = document.querySelectorAll(".pf-tab");
+    abas.forEach(btn => btn.classList.remove("ativo"));
+
+    const busca = String(especialidade || "psicologia").toLowerCase();
+
+    if (botaoClicado) {
+      botaoClicado.classList.add("ativo");
+    } else {
+      abas.forEach(btn => {
+        const texto = btn.innerText.toLowerCase();
+        if ((busca === "psicologia" || busca.includes("psic")) && texto.includes("psic")) btn.classList.add("ativo");
+        if ((busca === "nutricao" || busca === "nutrição" || busca.includes("nutri")) && texto.includes("nutri")) btn.classList.add("ativo");
+        if ((busca === "fono" || busca.includes("fono")) && texto.includes("fono")) btn.classList.add("ativo");
+      });
     }
 
-    window.mostrarEspecialidade = function (especialidade, botaoClicado) {
-      // 1. Carrega a lista de médicos
-      window.carregarProfissionais(especialidade);
+    await window.carregarProfissionais(especialidade);
+  };
 
-      // 2. Destaca a aba escolhida (classe "ativo")
-      const abas = document.querySelectorAll('.pf-tab');
-      abas.forEach(btn => btn.classList.remove('ativo'));
-
-      if (botaoClicado) {
-        // Se o usuário clicou fisicamente na aba
-        botaoClicado.classList.add('ativo');
-      } else {
-        // Se veio da URL (da página inicial), procura a aba certa para destacar
-        const busca = especialidade.toLowerCase();
-        abas.forEach(btn => {
-          const texto = btn.innerText.toLowerCase();
-          if (busca === 'psicologia' && texto.includes('psic')) btn.classList.add('ativo');
-          if (busca === 'nutricao' && texto.includes('nutri')) btn.classList.add('ativo');
-          if (busca === 'fono' && texto.includes('fono')) btn.classList.add('ativo');
-        });
-      }
-    };
-  }
+  // Inicialização automática ao abrir a página de profissionais
+  document.addEventListener("DOMContentLoaded", function () {
+    if (window.location.pathname.includes("profissionais") || document.getElementById("profissionaisContainer")) {
+      const urlParams = new URLSearchParams(window.location.search);
+      const espDaUrl = urlParams.get("esp");
+      window.mostrarEspecialidade(espDaUrl || "psicologia");
+    }
+  });
 
   /* =====================================================
      🔹 FUNÇÕES DE RECUPERAÇÃO DE SENHA (SUPABASE AUTH)
