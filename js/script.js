@@ -2711,14 +2711,12 @@ window.mudarAbaMensagens = function (novaAba) {
   window.carregarMensagensAdmin();
 };
 
-// Função principal que busca e desenha as mensagens na tela
 window.carregarMensagensAdmin = async function () {
   const container = document.getElementById("listaContatosAdmin");
   if (!container) return;
 
   container.innerHTML = "<p>⏳ Carregando mensagens...</p>";
 
-  // Busca todas as mensagens, das mais recentes para as mais antigas
   const { data: mensagens, error } = await supabaseClient
     .from("mensagens_contato")
     .select("*")
@@ -2730,35 +2728,27 @@ window.carregarMensagensAdmin = async function () {
     return;
   }
 
-  // Filtra de acordo com a aba selecionada (Ativa ou Encerrada)
-  const filtradas = mensagens.filter(msg => {
-    // Se a coluna status não existir, ele assume que é 'ativo' para não quebrar
-    const statusMsg = msg.status || "ativo";
-    return statusMsg === window.abaMensagensAdmin;
-  });
+  const querEncerradas = window.abaMensagensAdmin === "encerrado";
+  const filtradas = (mensagens || []).filter(msg => Boolean(msg.encerrada) === querEncerradas);
 
   if (filtradas.length === 0) {
-    container.innerHTML = `<p style="color: #666; padding: 20px;">Nenhuma mensagem ${window.abaMensagensAdmin === 'ativo' ? 'ativa' : 'encerrada'} no momento.</p>`;
+    container.innerHTML = `<p style="color: #666; padding: 20px;">Nenhuma mensagem ${querEncerradas ? "encerrada" : "ativa"} no momento.</p>`;
     return;
   }
 
   let html = "";
   filtradas.forEach(msg => {
-    // Formata a data de envio
-    const data = new Date(msg.created_at).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
-
-    // Limpa o telefone para usar no link do WhatsApp
+    const data = new Date(msg.created_at).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" });
     const telefoneLimpo = (msg.telefone || "").replace(/\D/g, "");
-    const linkWhats = `https://wa.me/55${telefoneLimpo}?text=Ol%C3%A1%20${encodeURIComponent(msg.nome)}!%20Aqui%20%C3%A9%20da%20equipe%20Integra%20Sa%C3%BAde.`;
+    const linkWhats = `https://wa.me/55${telefoneLimpo}?text=Ol%C3%A1%20${encodeURIComponent(msg.nome || "")}!%20Aqui%20%C3%A9%20da%20equipe%20Integra%20Sa%C3%BAde.`;
 
-    // Monta os botões dependendo do status
     let botoesAcao = "";
-    if (window.abaMensagensAdmin === "ativo") {
+    if (!querEncerradas) {
       botoesAcao = `
-        <a href="${linkWhats}" target="_blank" style="background: #25D366; color: white; padding: 10px 15px; border-radius: 6px; text-decoration: none; font-weight: bold; display: inline-flex; align-items: center; gap: 5px;">
+        <a href="${linkWhats}" target="_blank" rel="noopener noreferrer" style="background: #25D366; color: white; padding: 10px 15px; border-radius: 6px; text-decoration: none; font-weight: bold; display: inline-flex; align-items: center; gap: 5px;">
           📱 Responder no WhatsApp
         </a>
-        <a href="mailto:${msg.email}?subject=Resposta%20-%20Integra%20Sa%C3%BAde" style="background: #EA4335; color: white; padding: 10px 15px; border-radius: 6px; text-decoration: none; font-weight: bold; display: inline-flex; align-items: center; gap: 5px; margin-left: 10px;">
+        <a href="mailto:${escaparHTML(msg.email || "")}?subject=Resposta%20-%20Integra%20Sa%C3%BAde" style="background: #EA4335; color: white; padding: 10px 15px; border-radius: 6px; text-decoration: none; font-weight: bold; display: inline-flex; align-items: center; gap: 5px; margin-left: 10px;">
           ✉️ Responder por E-mail
         </a>
         <button onclick="encerrarConversaAdmin('${msg.id}')" style="background: #888; color: white; padding: 10px 15px; border-radius: 6px; border: none; cursor: pointer; font-weight: bold; margin-left: 10px; display: inline-flex; align-items: center; gap: 5px;">
@@ -2772,18 +2762,17 @@ window.carregarMensagensAdmin = async function () {
     }
 
     html += `
-      <div style="background: white; padding: 20px; border-radius: 8px; border-left: 5px solid ${window.abaMensagensAdmin === 'ativo' ? '#3498db' : '#999'}; box-shadow: 0 2px 5px rgba(0,0,0,0.05); margin-bottom: 15px;">
-        
+      <div style="background: white; padding: 20px; border-radius: 8px; border-left: 5px solid ${!querEncerradas ? "#3498db" : "#999"}; box-shadow: 0 2px 5px rgba(0,0,0,0.05); margin-bottom: 15px;">
         <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 10px;">
           <div>
-            <h3 style="margin: 0; color: #0F4C5C; font-size: 18px;">${msg.nome}</h3>
-            <p style="margin: 5px 0; font-size: 13px; color: #666;">📞 ${msg.telefone} | ✉️ ${msg.email}</p>
+            <h3 style="margin: 0; color: #0F4C5C; font-size: 18px;">${escaparHTML(msg.nome)}</h3>
+            <p style="margin: 5px 0; font-size: 13px; color: #666;">📞 ${escaparHTML(msg.telefone)} | ✉️ ${escaparHTML(msg.email)}</p>
           </div>
           <span style="font-size: 12px; color: #888; background: #f0f0f0; padding: 4px 8px; border-radius: 4px;">${data}</span>
         </div>
 
         <p style="background: #f4f9f9; padding: 15px; border-radius: 6px; font-size: 14px; line-height: 1.5; color: #333; margin-bottom: 15px;">
-          "${msg.mensagem}"
+          "${escaparHTML(msg.mensagem)}"
         </p>
 
         <div style="display: flex; flex-wrap: wrap; gap: 5px;">
@@ -2796,21 +2785,17 @@ window.carregarMensagensAdmin = async function () {
   container.innerHTML = html;
 };
 
-// Função acionada pelo botão "Encerrar Conversa"
 window.encerrarConversaAdmin = async function (id) {
   if (confirm("Tem certeza que deseja encerrar esta conversa? Os botões de resposta serão desativados.")) {
-
-    // Atualiza a coluna 'status' da tabela para 'encerrado'
     const { error } = await supabaseClient
       .from("mensagens_contato")
-      .update({ status: "encerrado" })
+      .update({ encerrada: true })
       .eq("id", id);
 
     if (error) {
       console.error("Erro ao encerrar conversa:", error);
-      alert("Erro ao encerrar a conversa. Certifique-se de que a coluna 'status' existe na tabela 'mensagens_contato' do Supabase.");
+      alert("Erro ao encerrar a conversa.");
     } else {
-      // Se deu certo, recarrega a lista para a mensagem sumir da aba "Ativas"
       window.carregarMensagensAdmin();
     }
   }
