@@ -2676,38 +2676,34 @@ window.removerProfissional = async function (registro) {
    🔹 PAINEL DO ADMINISTRADOR: MENSAGENS DE CONTATO
 ===================================================== */
 
-// Variável global para controlar qual aba está ativa
-window.abaMensagensAdmin = "ativo";
+window.abaMensagensAdmin = "ativas"; // "ativas" | "encerradas"
 
-// Função para alternar entre as abas "Ativas" e "Encerradas"
-window.mudarAbaMensagens = function (novaAba) {
-  window.abaMensagensAdmin = novaAba;
+window.renderizarAdminContatos = async function () {
+  window.mudarSubAbaContatos(window.abaMensagensAdmin || "ativas");
+};
 
-  // Atualiza o visual dos botões das abas
-  const btnAtivas = document.getElementById("btn-tabMsgAtivas");
-  const btnEncerradas = document.getElementById("btn-tabMsgEncerradas");
+window.mudarSubAbaContatos = function (novaAba) {
+  window.abaMensagensAdmin = novaAba === "encerradas" ? "encerradas" : "ativas";
+
+  const btnAtivas = document.getElementById("btnAbaConversasAtivas");
+  const btnEncerradas = document.getElementById("btnAbaConversasEncerradas");
 
   if (btnAtivas && btnEncerradas) {
-    if (novaAba === "ativo") {
-      btnAtivas.style.borderBottom = "3px solid #0F766E";
-      btnAtivas.style.color = "#0F766E";
-      btnAtivas.style.fontWeight = "bold";
+    if (window.abaMensagensAdmin === "ativas") {
+      btnAtivas.style.backgroundColor = "#0F766E";
+      btnAtivas.style.color = "white";
 
-      btnEncerradas.style.borderBottom = "none";
-      btnEncerradas.style.color = "#777";
-      btnEncerradas.style.fontWeight = "normal";
+      btnEncerradas.style.backgroundColor = "#e2e8f0";
+      btnEncerradas.style.color = "#334155";
     } else {
-      btnEncerradas.style.borderBottom = "3px solid #0F766E";
-      btnEncerradas.style.color = "#0F766E";
-      btnEncerradas.style.fontWeight = "bold";
+      btnEncerradas.style.backgroundColor = "#0F766E";
+      btnEncerradas.style.color = "white";
 
-      btnAtivas.style.borderBottom = "none";
-      btnAtivas.style.color = "#777";
-      btnAtivas.style.fontWeight = "normal";
+      btnAtivas.style.backgroundColor = "#e2e8f0";
+      btnAtivas.style.color = "#334155";
     }
   }
 
-  // Recarrega a lista com o novo filtro
   window.carregarMensagensAdmin();
 };
 
@@ -2728,11 +2724,20 @@ window.carregarMensagensAdmin = async function () {
     return;
   }
 
-  const querEncerradas = window.abaMensagensAdmin === "encerrado";
-  const filtradas = (mensagens || []).filter(msg => Boolean(msg.encerrada) === querEncerradas);
+  const todas = mensagens || [];
+  const ativas = todas.filter(msg => !Boolean(msg.encerrada));
+  const encerradas = todas.filter(msg => Boolean(msg.encerrada));
+
+  const elCountAtivas = document.getElementById("countConversasAtivas");
+  const elCountEncerradas = document.getElementById("countConversasEncerradas");
+  if (elCountAtivas) elCountAtivas.innerText = ativas.length;
+  if (elCountEncerradas) elCountEncerradas.innerText = encerradas.length;
+
+  const querEncerradas = window.abaMensagensAdmin === "encerradas";
+  const filtradas = querEncerradas ? encerradas : ativas;
 
   if (filtradas.length === 0) {
-    container.innerHTML = `<p style="color: #666; padding: 20px;">Nenhuma mensagem ${querEncerradas ? "encerrada" : "ativa"} no momento.</p>`;
+    container.innerHTML = `<p style="color: #666; padding: 20px;">Nenhuma conversa ${querEncerradas ? "encerrada" : "ativa"} no momento.</p>`;
     return;
   }
 
@@ -2800,13 +2805,6 @@ window.encerrarConversaAdmin = async function (id) {
     }
   }
 };
-
-setTimeout(() => {
-  const conteudoAdmin = document.getElementById("conteudoAdmin");
-  if (conteudoAdmin && !conteudoAdmin.classList.contains("hidden")) {
-    window.renderizarAdminVisaoGeral();
-  }
-}, 500);
 
 /* =====================================================
    🔹 VARIÁVEL GLOBAL DO PRONTUÁRIO
