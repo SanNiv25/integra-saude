@@ -2676,11 +2676,7 @@ window.removerProfissional = async function (registro) {
    🔹 PAINEL DO ADMINISTRADOR: MENSAGENS DE CONTATO
 ===================================================== */
 
-window.abaMensagensAdmin = "ativas"; // "ativas" | "encerradas"
-
-window.renderizarAdminContatos = async function () {
-  window.mudarSubAbaContatos(window.abaMensagensAdmin || "ativas");
-};
+window.abaMensagensAdmin = window.abaMensagensAdmin || "ativas";
 
 window.mudarSubAbaContatos = function (novaAba) {
   window.abaMensagensAdmin = novaAba === "encerradas" ? "encerradas" : "ativas";
@@ -2692,19 +2688,25 @@ window.mudarSubAbaContatos = function (novaAba) {
     if (window.abaMensagensAdmin === "ativas") {
       btnAtivas.style.backgroundColor = "#0F766E";
       btnAtivas.style.color = "white";
-
       btnEncerradas.style.backgroundColor = "#e2e8f0";
       btnEncerradas.style.color = "#334155";
     } else {
       btnEncerradas.style.backgroundColor = "#0F766E";
       btnEncerradas.style.color = "white";
-
       btnAtivas.style.backgroundColor = "#e2e8f0";
       btnAtivas.style.color = "#334155";
     }
   }
 
   window.carregarMensagensAdmin();
+};
+
+window.mudarAbaMensagens = function (novaAba) {
+  window.mudarSubAbaContatos(novaAba === "encerrado" ? "encerradas" : "ativas");
+};
+
+window.renderizarAdminContatos = async function () {
+  window.mudarSubAbaContatos(window.abaMensagensAdmin || "ativas");
 };
 
 window.carregarMensagensAdmin = async function () {
@@ -2720,7 +2722,7 @@ window.carregarMensagensAdmin = async function () {
 
   if (error) {
     console.error("Erro ao buscar mensagens:", error);
-    container.innerHTML = "<p style='color: red;'>Erro ao carregar mensagens. Verifique o console.</p>";
+    container.innerHTML = `<p style='color: red;'>Erro ao carregar mensagens: ${escaparHTML(error.message)}</p>`;
     return;
   }
 
@@ -2728,10 +2730,10 @@ window.carregarMensagensAdmin = async function () {
   const ativas = todas.filter(msg => !Boolean(msg.encerrada));
   const encerradas = todas.filter(msg => Boolean(msg.encerrada));
 
-  const elCountAtivas = document.getElementById("countConversasAtivas");
-  const elCountEncerradas = document.getElementById("countConversasEncerradas");
-  if (elCountAtivas) elCountAtivas.innerText = ativas.length;
-  if (elCountEncerradas) elCountEncerradas.innerText = encerradas.length;
+  const elAtivas = document.getElementById("countConversasAtivas");
+  const elEncerradas = document.getElementById("countConversasEncerradas");
+  if (elAtivas) elAtivas.innerText = ativas.length;
+  if (elEncerradas) elEncerradas.innerText = encerradas.length;
 
   const querEncerradas = window.abaMensagensAdmin === "encerradas";
   const filtradas = querEncerradas ? encerradas : ativas;
@@ -2756,7 +2758,7 @@ window.carregarMensagensAdmin = async function () {
         <a href="mailto:${escaparHTML(msg.email || "")}?subject=Resposta%20-%20Integra%20Sa%C3%BAde" style="background: #EA4335; color: white; padding: 10px 15px; border-radius: 6px; text-decoration: none; font-weight: bold; display: inline-flex; align-items: center; gap: 5px; margin-left: 10px;">
           ✉️ Responder por E-mail
         </a>
-        <button onclick="encerrarConversaAdmin('${msg.id}')" style="background: #888; color: white; padding: 10px 15px; border-radius: 6px; border: none; cursor: pointer; font-weight: bold; margin-left: 10px; display: inline-flex; align-items: center; gap: 5px;">
+        <button type="button" onclick="encerrarConversaAdmin(${JSON.stringify(msg.id)})" style="background: #888; color: white; padding: 10px 15px; border-radius: 6px; border: none; cursor: pointer; font-weight: bold; margin-left: 10px; display: inline-flex; align-items: center; gap: 5px;">
           🔒 Encerrar Conversa
         </button>
       `;
@@ -2791,19 +2793,27 @@ window.carregarMensagensAdmin = async function () {
 };
 
 window.encerrarConversaAdmin = async function (id) {
-  if (confirm("Tem certeza que deseja encerrar esta conversa? Os botões de resposta serão desativados.")) {
-    const { error } = await supabaseClient
-      .from("mensagens_contato")
-      .update({ encerrada: true })
-      .eq("id", id);
+  if (!confirm("Tem certeza que deseja encerrar esta conversa? Os botões de resposta serão desativados.")) return;
 
-    if (error) {
-      console.error("Erro ao encerrar conversa:", error);
-      alert("Erro ao encerrar a conversa.");
-    } else {
-      window.carregarMensagensAdmin();
-    }
+  const { data, error } = await supabaseClient
+    .from("mensagens_contato")
+    .update({ encerrada: true })
+    .eq("id", id)
+    .select();
+
+  if (error) {
+    console.error("Erro ao encerrar conversa:", error);
+    alert(`Erro ao encerrar a conversa: ${error.message}`);
+    return;
   }
+
+  if (!data || data.length === 0) {
+    console.warn("Nenhuma linha atualizada no Supabase para id:", id);
+    alert("Não foi possível atualizar a conversa no banco (verifique se a política RLS permite UPDATE em mensagens_contato).");
+    return;
+  }
+
+  await window.carregarMensagensAdmin();
 };
 
 /* =====================================================
