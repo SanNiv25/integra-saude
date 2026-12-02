@@ -2755,9 +2755,9 @@ window.carregarMensagensAdmin = async function () {
         <a href="${linkWhats}" target="_blank" rel="noopener noreferrer" style="background: #25D366; color: white; padding: 10px 15px; border-radius: 6px; text-decoration: none; font-weight: bold; display: inline-flex; align-items: center; gap: 5px;">
           📱 Responder no WhatsApp
         </a>
-        <a href="mailto:${escaparHTML(msg.email || "")}?subject=Resposta%20-%20Integra%20Sa%C3%BAde" style="background: #EA4335; color: white; padding: 10px 15px; border-radius: 6px; text-decoration: none; font-weight: bold; display: inline-flex; align-items: center; gap: 5px; margin-left: 10px;">
-          ✉️ Responder por E-mail
-        </a>
+        <button type="button" onclick="abrirModalRespostaEmail(${JSON.stringify(msg.email || "")}, ${JSON.stringify(msg.nome || "")}, ${JSON.stringify(msg.id)})" style="background: #EA4335; color: white; padding: 10px 15px; border-radius: 6px; border: none; cursor: pointer; font-weight: bold; display: inline-flex; align-items: center; gap: 5px; margin-left: 10px;">
+  ✉️ Responder por E-mail
+</button>
         <button type="button" onclick="encerrarConversaAdmin(${JSON.stringify(msg.id)})" style="background: #888; color: white; padding: 10px 15px; border-radius: 6px; border: none; cursor: pointer; font-weight: bold; margin-left: 10px; display: inline-flex; align-items: center; gap: 5px;">
           🔒 Encerrar Conversa
         </button>
@@ -2814,6 +2814,95 @@ window.encerrarConversaAdmin = async function (id) {
   }
 
   await window.carregarMensagensAdmin();
+};
+
+window.abrirModalRespostaEmail = function (emailDestino, nomeDestino, idMensagem) {
+  let modal = document.getElementById("modalResponderEmailAdmin");
+  if (!modal) {
+    modal = document.createElement("div");
+    modal.id = "modalResponderEmailAdmin";
+    modal.style.cssText = `
+      position: fixed; inset: 0; background: rgba(0,0,0,0.55);
+      display: flex; align-items: center; justify-content: center; z-index: 99999; padding: 15px;
+    `;
+    modal.innerHTML = `
+      <div style="background: #fff; width: 100%; max-width: 520px; border-radius: 10px; padding: 22px; box-shadow: 0 10px 30px rgba(0,0,0,0.25); text-align: left;">
+        <h3 style="margin: 0 0 8px 0; color: #0F4C5C;">✉️ Responder por E-mail</h3>
+        <p id="infoDestinoEmailAdmin" style="margin: 0 0 14px 0; font-size: 13px; color: #555; line-height: 1.5;"></p>
+
+        <label style="display: block; font-size: 13px; font-weight: bold; margin-bottom: 4px; color: #334155;">Assunto</label>
+        <input id="assuntoEmailAdmin" type="text" style="width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; margin-bottom: 12px; box-sizing: border-box;">
+
+        <label style="display: block; font-size: 13px; font-weight: bold; margin-bottom: 4px; color: #334155;">Mensagem</label>
+        <textarea id="corpoEmailAdmin" rows="5" placeholder="Digite a resposta..." style="width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; margin-bottom: 16px; box-sizing: border-box; font-family: inherit;"></textarea>
+
+        <div style="display: flex; justify-content: flex-end; gap: 10px;">
+          <button type="button" onclick="fecharModalRespostaEmail()" style="padding: 10px 16px; border: none; border-radius: 6px; background: #e2e8f0; color: #334155; font-weight: bold; cursor: pointer;">
+            Cancelar
+          </button>
+          <button type="button" id="btnConfirmarEnvioEmailAdmin" style="padding: 10px 16px; border: none; border-radius: 6px; background: #0F766E; color: #fff; font-weight: bold; cursor: pointer;">
+            Enviar via contato@portalintegrasaude.com.br
+          </button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+  }
+
+  document.getElementById("infoDestinoEmailAdmin").innerHTML =
+    `<strong>Remetente:</strong> contato@portalintegrasaude.com.br<br><strong>Para:</strong> ${escaparHTML(nomeDestino || "")} (${escaparHTML(emailDestino || "")})`;
+  document.getElementById("assuntoEmailAdmin").value = "Resposta - Integra Saúde";
+  document.getElementById("corpoEmailAdmin").value = "";
+
+  const btnEnviar = document.getElementById("btnConfirmarEnvioEmailAdmin");
+  btnEnviar.onclick = async function () {
+    const assunto = document.getElementById("assuntoEmailAdmin").value.trim();
+    const mensagem = document.getElementById("corpoEmailAdmin").value.trim();
+
+    if (!emailDestino) {
+      alert("Esta mensagem não possui e-mail cadastrado.");
+      return;
+    }
+    if (!assunto || !mensagem) {
+      alert("Preencha o assunto e a mensagem antes de enviar.");
+      return;
+    }
+
+    btnEnviar.disabled = true;
+    btnEnviar.innerText = "Enviando...";
+
+    try {
+      const { data, error } = await supabaseClient.functions.invoke("responder-contato", {
+        body: {
+          idMensagem,
+          para: emailDestino,
+          nomeDestino,
+          assunto,
+          mensagem
+        }
+      });
+
+      if (error || (data && data.error)) {
+        throw new Error((data && data.error) || (error && error.message) || "Falha ao enviar e-mail.");
+      }
+
+      alert("✅ E-mail enviado com sucesso por contato@portalintegrasaude.com.br!");
+      window.fecharModalRespostaEmail();
+    } catch (err) {
+      console.error("Erro ao enviar e-mail:", err);
+      alert("❌ Erro ao enviar e-mail: " + err.message);
+    } finally {
+      btnEnviar.disabled = false;
+      btnEnviar.innerText = "Enviar via contato@portalintegrasaude.com.br";
+    }
+  };
+
+  modal.style.display = "flex";
+};
+
+window.fecharModalRespostaEmail = function () {
+  const modal = document.getElementById("modalResponderEmailAdmin");
+  if (modal) modal.style.display = "none";
 };
 
 /* =====================================================
