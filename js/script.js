@@ -2743,8 +2743,10 @@ window.carregarMensagensAdmin = async function () {
     return;
   }
 
+  window.mensagensContatoAdmin = {};
   let html = "";
   filtradas.forEach(msg => {
+    window.mensagensContatoAdmin[String(msg.id)] = msg;
     const data = new Date(msg.created_at).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" });
     const telefoneLimpo = (msg.telefone || "").replace(/\D/g, "");
     const linkWhats = `https://wa.me/55${telefoneLimpo}?text=Ol%C3%A1%20${encodeURIComponent(msg.nome || "")}!%20Aqui%20%C3%A9%20da%20equipe%20Integra%20Sa%C3%BAde.`;
@@ -2755,9 +2757,9 @@ window.carregarMensagensAdmin = async function () {
         <a href="${linkWhats}" target="_blank" rel="noopener noreferrer" style="background: #25D366; color: white; padding: 10px 15px; border-radius: 6px; text-decoration: none; font-weight: bold; display: inline-flex; align-items: center; gap: 5px;">
           📱 Responder no WhatsApp
         </a>
-        <button type="button" onclick="abrirModalRespostaEmail(${JSON.stringify(msg.email || "")}, ${JSON.stringify(msg.nome || "")}, ${JSON.stringify(msg.id)})" style="background: #EA4335; color: white; padding: 10px 15px; border-radius: 6px; border: none; cursor: pointer; font-weight: bold; display: inline-flex; align-items: center; gap: 5px; margin-left: 10px;">
-  ✉️ Responder por E-mail
-</button>
+        <button type="button" onclick="responderPorGmailAdmin('${String(msg.id).replace(/'/g, "")}')" style="background: #EA4335; color: white; padding: 10px 15px; border-radius: 6px; border: none; cursor: pointer; font-weight: bold; display: inline-flex; align-items: center; gap: 5px; margin-left: 10px;">
+          ✉️ Responder por E-mail
+        </button>
         <button type="button" onclick="encerrarConversaAdmin(${JSON.stringify(msg.id)})" style="background: #888; color: white; padding: 10px 15px; border-radius: 6px; border: none; cursor: pointer; font-weight: bold; margin-left: 10px; display: inline-flex; align-items: center; gap: 5px;">
           🔒 Encerrar Conversa
         </button>
@@ -2790,6 +2792,88 @@ window.carregarMensagensAdmin = async function () {
   });
 
   container.innerHTML = html;
+};
+
+/* =====================================================
+   ✉️ RESPONDER POR E-MAIL ABRINDO O GMAIL DO SAC
+   -----------------------------------------------------
+   Abre uma nova guia do Gmail, já com a conta do SAC
+   selecionada e a mensagem de resposta preparada.
+   Se a conta não estiver logada (aba anônima, logoff,
+   outra máquina), o próprio Google pede o login dela.
+===================================================== */
+const CONFIG_SAC = {
+  // Endereço do SAC (usado nos avisos da tela)
+  emailSAC: "contato@portalintegrasaude.com.br",
+  // Conta Google que abre no Gmail. Se o SAC for uma conta Google própria
+  // (ex.: Workspace), é o mesmo e-mail acima. Se o SAC estiver ligado a um
+  // @gmail.com (envio/recebimento pelo Gmail), coloque aqui esse @gmail.com.
+  contaGoogle: "contato@portalintegrasaude.com.br"
+};
+
+window.responderPorGmailAdmin = function (idMensagem) {
+  const msg = (window.mensagensContatoAdmin || {})[String(idMensagem)];
+  if (!msg) {
+    alert("Não foi possível localizar esta mensagem. Atualize a página e tente novamente.");
+    return;
+  }
+  if (!msg.email) {
+    alert("Esta mensagem não possui e-mail cadastrado.");
+    return;
+  }
+
+  const primeiroNome = String(msg.nome || "").trim().split(/\s+/)[0];
+  const dataMsg = msg.created_at
+    ? new Date(msg.created_at).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })
+    : "";
+  let original = String(msg.mensagem || "");
+  if (original.length > 500) original = original.substring(0, 500) + "...";
+
+  const assunto = "Resposta ao seu contato - Integra Saúde";
+  const corpo =
+    `Olá${primeiroNome ? ", " + primeiroNome : ""}!\n\n` +
+    `Obrigado pelo seu contato com a Integra Saúde.\n\n\n\n` +
+    `Atenciosamente,\nEquipe de Atendimento - Integra Saúde\n\n` +
+    `----------\nSua mensagem${dataMsg ? " (" + dataMsg + ")" : ""}:\n"${original}"`;
+
+  const url =
+    "https://mail.google.com/mail/?authuser=" + encodeURIComponent(CONFIG_SAC.contaGoogle) +
+    "&view=cm&fs=1" +
+    "&to=" + encodeURIComponent(msg.email) +
+    "&su=" + encodeURIComponent(assunto) +
+    "&body=" + encodeURIComponent(corpo);
+
+  const janela = window.open(url, "_blank");
+  if (!janela) {
+    alert("O navegador bloqueou a nova guia. Permita pop-ups para este site e clique novamente.");
+    return;
+  }
+  janela.opener = null;
+
+  window.avisarLoginGmailSAC();
+};
+
+// Aviso na própria tela do admin, para quem estiver sem login no Gmail do SAC
+window.avisarLoginGmailSAC = function () {
+  const antigo = document.getElementById("avisoLoginGmailSAC");
+  if (antigo) antigo.remove();
+
+  const aviso = document.createElement("div");
+  aviso.id = "avisoLoginGmailSAC";
+  aviso.style.cssText =
+    "position: fixed; top: 20px; right: 20px; max-width: 360px; background: #fff; color: #334155; " +
+    "border-left: 5px solid #EA4335; border-radius: 8px; padding: 14px 16px; z-index: 99999; " +
+    "box-shadow: 0 8px 24px rgba(0,0,0,0.2); font-size: 13px; line-height: 1.5;";
+  aviso.innerHTML =
+    `<strong style="color:#0F4C5C;">✉️ Gmail do SAC aberto em nova guia</strong><br>` +
+    `Se o Gmail pedir login (aba anônima, logoff ou outra máquina), entre com a conta ` +
+    `<strong>${escaparHTML(CONFIG_SAC.emailSAC)}</strong> para responder por ela. ` +
+    `Não envie por outra conta pessoal.` +
+    `<div style="text-align:right; margin-top:8px;">` +
+    `<button type="button" onclick="this.closest('#avisoLoginGmailSAC').remove()" ` +
+    `style="border:none; background:#e2e8f0; color:#334155; padding:5px 12px; border-radius:6px; cursor:pointer; font-weight:bold;">Entendi</button></div>`;
+  document.body.appendChild(aviso);
+  setTimeout(() => { if (aviso.parentNode) aviso.remove(); }, 20000);
 };
 
 window.encerrarConversaAdmin = async function (id) {
