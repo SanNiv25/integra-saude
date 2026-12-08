@@ -56,7 +56,7 @@
                 <li id="menuFinanceiro"><a href="#" onclick="mudarAbaAdmin('financeiro')">💳 Financeiro e Consultas</a>
                 </li>
                 <li id="menuContatos"><a href="#" onclick="mudarAbaAdmin('contatos')">📩 Mensagens Recebidas</a></li>
-                <!-- 👈 BOTAO NOVO -->
+                <li id="menuBlog"><a href="#" onclick="mudarAbaAdmin('blog')">📰 Blog</a></li>
                 <li style="margin-top: 40px;"><a href="#" onclick="sairAdmin()" class="btn-sair-sidebar">🚪 Sair do
                         Painel</a></li>
             </ul>
@@ -64,19 +64,16 @@
 
         <main class="dashboard-content" style="background-color: #f4f7f6;">
 
-            <!-- 👇 BARRA DE PESQUISA GLOBAL (NOVO) 👇 -->
             <div id="containerPesquisaAdmin" style="display: none; justify-content: flex-end; margin-bottom: 20px;">
                 <input type="text" id="inputPesquisaAdmin"
                     placeholder="🔍 Pesquisar nome, CPF, e-mail, especialidade..." onkeyup="filtrarAdmin()"
                     style="padding: 12px 20px; border-radius: 8px; border: 1px solid #ccc; width: 100%; max-width: 400px; font-size: 14px; outline: none; box-shadow: 0 2px 5px rgba(0,0,0,0.05); font-family: 'Montserrat', sans-serif;">
             </div>
-            <!-- 👆 FIM DA BARRA DE PESQUISA 👆 -->
 
             <section id="abaVisaoGeral">
                 <h2 style="color: #0F4C5C; margin-bottom: 20px; border-bottom: 2px solid #ddd; padding-bottom: 10px;">📊
                     Visão Geral da Plataforma</h2>
 
-                <!-- Caixinhas de Estatísticas -->
                 <div class="dashboard-stats">
                     <div class="stat-card" style="border-left-color: #3498db;">
                         <h3>Pacientes Ativos</h3>
@@ -100,7 +97,6 @@
                     </div>
                 </div>
 
-                <!-- 👇 NOVO: FILTRO AVANÇADO 👇 -->
                 <div
                     style="margin-top: 40px; background: #fff; padding: 25px; border-radius: 8px; border: 1px solid #ddd; box-shadow: 0 2px 8px rgba(0,0,0,0.05);">
                     <h3
@@ -108,18 +104,15 @@
                         🔍 Buscar Consultas Específicas</h3>
 
                     <div style="display: flex; gap: 15px; flex-wrap: wrap; align-items: flex-end;">
-                        <!-- Selecionar Profissional -->
                         <div style="flex: 1; min-width: 200px;">
                             <label
                                 style="font-size: 13px; font-weight: bold; color: #555; display: block; margin-bottom: 5px;">Profissional:</label>
                             <select id="filtroAdminProf"
                                 style="width: 100%; padding: 10px; border-radius: 6px; border: 1px solid #ccc; outline: none; font-family: 'Montserrat', sans-serif;">
                                 <option value="">Todos os profissionais</option>
-                                <!-- Preenchido automaticamente via JS -->
                             </select>
                         </div>
 
-                        <!-- Selecionar Status -->
                         <div style="flex: 1; min-width: 150px;">
                             <label
                                 style="font-size: 13px; font-weight: bold; color: #555; display: block; margin-bottom: 5px;">Status
@@ -136,7 +129,6 @@
                             </select>
                         </div>
 
-                        <!-- Tipo de Busca de Data -->
                         <div style="flex: 1; min-width: 150px;">
                             <label
                                 style="font-size: 13px; font-weight: bold; color: #555; display: block; margin-bottom: 5px;">Tipo
@@ -148,7 +140,6 @@
                             </select>
                         </div>
 
-                        <!-- Data Específica (Padrão) -->
                         <div id="containerDataEspecifica" style="flex: 1; min-width: 150px;">
                             <label
                                 style="font-size: 13px; font-weight: bold; color: #555; display: block; margin-bottom: 5px;">Data
@@ -157,7 +148,6 @@
                                 style="width: 100%; padding: 10px; border-radius: 6px; border: 1px solid #ccc; outline: none; font-family: 'Montserrat', sans-serif;">
                         </div>
 
-                        <!-- Filtrar por Período (Escondido por padrão) -->
                         <div id="containerDataPeriodo" style="display: none; flex: 2; gap: 10px; min-width: 250px;">
                             <div style="flex: 1;">
                                 <label
@@ -185,7 +175,6 @@
                             </div>
                         </div>
 
-                        <!-- Botões -->
                         <div style="display: flex; gap: 10px;">
                             <button onclick="buscarFiltroConsultasAdmin()"
                                 style="background: #0F766E; color: white; border: none; padding: 10px 20px; border-radius: 6px; font-weight: bold; cursor: pointer;">Buscar</button>
@@ -195,12 +184,9 @@
                     </div>
                 </div>
 
-                <!-- ÁREA DOS RESULTADOS DO FILTRO -->
                 <div id="resultadosFiltroAdmin"
                     style="margin-top: 20px; display: flex; flex-direction: column; gap: 10px;">
-                    <!-- Os cartões de consulta filtrados aparecerão aqui -->
                 </div>
-                <!-- 👆 FIM DO FILTRO AVANÇADO 👆 -->
             </section>
 
             <section id="abaTriagem" class="hidden">
@@ -226,7 +212,6 @@
                 <p style="color: #666; margin-bottom: 20px;">Monitore todas as consultas marcadas, finalizadas e
                     cancelamentos que exigem estorno financeiro.</p>
 
-                <!-- 👇 FILTROS DE PESQUISA (STATUS, PROFISSIONAL E PERÍODO) 👇 -->
                 <div style="display: flex; gap: 15px; margin-bottom: 20px; flex-wrap: wrap; align-items: flex-end;">
                     <div style="flex: 1; min-width: 180px;">
                         <label
@@ -254,7 +239,6 @@
                         <select id="filtroProfissionalFinanceiro" onchange="carregarHistoricoFinanceiroAdmin()"
                             style="width: 100%; padding: 10px; border-radius: 6px; border: 1px solid #ccc; outline: none; font-family: 'Montserrat', sans-serif;">
                             <option value="">Todos os profissionais</option>
-                            <!-- Preenchido automaticamente via JS -->
                         </select>
                     </div>
 
@@ -286,13 +270,11 @@
                     <button onclick="limparFiltrosFinanceiroAdmin()"
                         style="background: #888; color: white; border: none; padding: 10px 20px; border-radius: 6px; font-weight: bold; cursor: pointer;">Limpar</button>
                 </div>
-                <!-- 👆 FIM DOS FILTROS 👆 -->
 
                 <div id="listaFinanceiroAdmin" style="display: flex; flex-direction: column; gap: 15px;">
                 </div>
             </section>
 
-            <!-- 👇 NOVA ABA DE CONTATOS ABAIXO DO FINANCEIRO 👇 -->
             <section id="abaContatos" class="hidden">
                 <h2 style="color: #0F4C5C; margin-bottom: 20px; border-bottom: 2px solid #ddd; padding-bottom: 10px;">📩
                     Mensagens Recebidas</h2>
@@ -314,13 +296,176 @@
                 </div>
             </section>
 
+            <section id="abaBlog" class="hidden">
+                <h2 style="color: #0F4C5C; margin-bottom: 20px; border-bottom: 2px solid #ddd; padding-bottom: 10px;">
+                    📰 Gerenciar Blog Integra Saúde
+                </h2>
+
+                <div
+                    style="background: #fff; padding: 25px; border-radius: 10px; border: 1px solid #ddd; box-shadow: 0 2px 8px rgba(0,0,0,0.05); margin-bottom: 30px;">
+                    <h3 id="tituloFormBlogAdmin" style="color: #0F4C5C; margin-bottom: 15px;">✍️ Nova Postagem</h3>
+                    <input type="hidden" id="blogPostIdEdicao" value="">
+
+                    <div style="margin-bottom: 15px;">
+                        <label for="blogTitulo"
+                            style="display: block; font-size: 13px; font-weight: bold; color: #334155; margin-bottom: 5px;">
+                            Título da Postagem *
+                        </label>
+                        <input type="text" id="blogTitulo"
+                            placeholder="Ex: Úlcera gástrica (péptica): o que é e quais os sintomas?"
+                            style="width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-family: 'Montserrat', sans-serif; font-size: 14px; box-sizing: border-box;">
+                    </div>
+
+                    <div
+                        style="margin-bottom: 18px; background: #f8fafc; padding: 14px; border-radius: 8px; border: 1px solid #e2e8f0;">
+                        <label
+                            style="display: block; font-size: 13px; font-weight: bold; color: #334155; margin-bottom: 6px;">
+                            🖼️ Imagem de Capa do Post (aparece no card do blog e no topo do artigo — opcional)
+                        </label>
+                        <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+                            <input type="file" id="blogCapaInput" accept="image/*" onchange="previewCapaBlogAdmin(this)"
+                                style="font-size: 13px; font-family: 'Montserrat', sans-serif;">
+                            <button type="button" id="btnRemoverCapaBlog" onclick="removerCapaBlogAdmin()"
+                                style="display: none; background: #e2e8f0; color: #334155; border: none; padding: 6px 12px; border-radius: 5px; font-size: 12px; font-weight: bold; cursor: pointer;">
+                                ✖ Remover capa
+                            </button>
+                        </div>
+                        <input type="hidden" id="blogCapaUrlAtual" value="">
+                        <div id="previewCapaBlogContainer" style="margin-top: 10px; display: none;">
+                            <img id="previewCapaBlogImg" src="" alt="Prévia da capa"
+                                style="max-width: 280px; max-height: 160px; border-radius: 8px; object-fit: cover; border: 1px solid #cbd5e1;">
+                        </div>
+                    </div>
+
+                    <!-- Barra de Ferramentas do Editor (com tamanho da letra) -->
+                    <div style="margin-bottom: 18px;">
+                        <label
+                            style="display: block; font-size: 13px; font-weight: bold; color: #334155; margin-bottom: 6px;">
+                            📝 Conteúdo da Postagem *
+                        </label>
+
+                        <div
+                            style="display: flex; flex-wrap: wrap; gap: 6px; background: #f1f5f9; padding: 8px 10px; border: 1px solid #cbd5e1; border-bottom: none; border-radius: 6px 6px 0 0; align-items: center;">
+                            <select id="selectTamanhoFonteBlog" onmousedown="salvarSelecaoEditorBlog()"
+                                onchange="alterarTamanhoFonteBlog(this.value)" title="Tamanho da fonte (8 a 72)"
+                                style="background: #fff; border: 1px solid #cbd5e1; border-radius: 4px; padding: 6px 8px; font-size: 13px; cursor: pointer; font-family: 'Montserrat', sans-serif; color: #1e293b;">
+                                <option value="">🔤 Tam. (8–72)</option>
+                            </select>
+                            <button type="button" onclick="executarComandoEditorBlog('formatBlock', 'P')"
+                                title="Parágrafo normal"
+                                style="background: #fff; border: 1px solid #cbd5e1; border-radius: 4px; padding: 6px 10px; font-size: 13px; cursor: pointer; font-weight: 600;">
+                                ¶ Parágrafo
+                            </button>
+                            <button type="button" onclick="executarComandoEditorBlog('bold')" title="Negrito"
+                                style="background: #fff; border: 1px solid #cbd5e1; border-radius: 4px; padding: 6px 11px; font-size: 13px; cursor: pointer; font-weight: bold;">
+                                N
+                            </button>
+                            <button type="button" onclick="executarComandoEditorBlog('italic')" title="Itálico"
+                                style="background: #fff; border: 1px solid #cbd5e1; border-radius: 4px; padding: 6px 11px; font-size: 13px; cursor: pointer; font-style: italic;">
+                                I
+                            </button>
+                            <button type="button" onclick="executarComandoEditorBlog('underline')" title="Sublinhado"
+                                style="background: #fff; border: 1px solid #cbd5e1; border-radius: 4px; padding: 6px 11px; font-size: 13px; cursor: pointer; text-decoration: underline;">
+                                S
+                            </button>
+                            <button type="button" onclick="executarComandoEditorBlog('insertUnorderedList')"
+                                title="Lista pontilhada"
+                                style="background: #fff; border: 1px solid #cbd5e1; border-radius: 4px; padding: 6px 10px; font-size: 13px; cursor: pointer;">
+                                • Lista pontilhada
+                            </button>
+                            <button type="button" onclick="executarComandoEditorBlog('insertOrderedList')"
+                                title="Lista numerada"
+                                style="background: #fff; border: 1px solid #cbd5e1; border-radius: 4px; padding: 6px 10px; font-size: 13px; cursor: pointer;">
+                                1. Lista numerada
+                            </button>
+                            <button type="button" onclick="document.getElementById('blogImagemCorpoInput').click()"
+                                title="Inserir imagem no meio do texto"
+                                style="background: #0F766E; color: #fff; border: none; border-radius: 4px; padding: 6px 12px; font-size: 13px; cursor: pointer; font-weight: bold;">
+                                🖼️ Inserir Imagem no Texto
+                            </button>
+                            <input type="file" id="blogImagemCorpoInput" accept="image/*" style="display: none;"
+                                onchange="inserirImagemNoCorpoBlog(this)">
+                        </div>
+
+                        <div id="editorConteudoBlog" contenteditable="true"
+                            style="min-height: 240px; max-height: 520px; overflow-y: auto; padding: 14px; border: 1px solid #cbd5e1; border-radius: 0 0 6px 6px; background: #fff; font-family: 'Montserrat', sans-serif; font-size: 15px; line-height: 1.65; color: #1e293b; outline: none;">
+                            <p>Escreva o conteúdo da postagem aqui...</p>
+                        </div>
+                    </div>
+
+                    <div
+                        style="margin-bottom: 18px; background: #f8fafc; padding: 14px; border-radius: 8px; border: 1px solid #e2e8f0;">
+                        <label
+                            style="display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: bold; color: #0F4C5C; cursor: pointer;">
+                            <input type="checkbox" id="blogUsarBotao" onchange="alternarConfigBotaoBlog()"
+                                style="width: 16px; height: 16px;">
+                            🔘 Adicionar botão de ação no final da postagem (opcional)
+                        </label>
+
+                        <div id="configBotaoBlog" style="display: none; margin-top: 12px; gap: 12px; flex-wrap: wrap;">
+                            <div style="flex: 1; min-width: 220px;">
+                                <label for="blogBotaoTexto"
+                                    style="display: block; font-size: 12px; font-weight: bold; color: #475569; margin-bottom: 4px;">
+                                    Texto escrito no botão
+                                </label>
+                                <input type="text" id="blogBotaoTexto"
+                                    placeholder="Ex: Agendar consulta com especialista"
+                                    style="width: 100%; padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 6px; font-family: 'Montserrat', sans-serif; font-size: 13px; box-sizing: border-box;">
+                            </div>
+
+                            <div style="flex: 1; min-width: 220px;">
+                                <label for="blogBotaoDestino"
+                                    style="display: block; font-size: 12px; font-weight: bold; color: #475569; margin-bottom: 4px;">
+                                    Página interna de destino (apenas páginas públicas do site)
+                                </label>
+                                <select id="blogBotaoDestino"
+                                    style="width: 100%; padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 6px; font-family: 'Montserrat', sans-serif; font-size: 13px; box-sizing: border-box;">
+                                    <option value="index.html">Home</option>
+                                    <option value="conheca.html">Conheça a Integra Saúde</option>
+                                    <option value="profissionais.html">Profissionais</option>
+                                    <option value="profissionais.html?esp=psicologia">Profissionais - Psicologia
+                                    </option>
+                                    <option value="profissionais.html?esp=nutricao">Profissionais - Nutrição</option>
+                                    <option value="profissionais.html?esp=fono">Profissionais - Fonoaudiologia</option>
+                                    <option value="contato.html">Contato</option>
+                                    <option value="area-paciente.html">Área do Paciente</option>
+                                    <option value="area-profissional.html">Área do Profissional</option>
+                                    <option value="trabalhe-conosco.html">Trabalhe Conosco</option>
+                                    <option value="termos.html">Termos e Políticas</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <p style="font-size: 12px; color: #64748b; margin-bottom: 16px;">
+                        ✍️ Assinatura automática do artigo: <strong>Por equipe Integra Saúde</strong>
+                    </p>
+
+                    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                        <button type="button" id="btnPublicarPostBlog" onclick="salvarPostagemBlogAdmin()"
+                            style="background: #0F766E; color: #fff; border: none; padding: 11px 22px; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 14px;">
+                            🚀 Publicar Postagem
+                        </button>
+                        <button type="button" id="btnCancelarEdicaoBlog" onclick="resetarFormularioBlogAdmin()"
+                            style="display: none; background: #888; color: #fff; border: none; padding: 11px 18px; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 14px;">
+                            Cancelar Edição
+                        </button>
+                    </div>
+                </div>
+
+                <h3 style="color: #0F4C5C; margin-bottom: 14px;">📚 Postagens Publicadas</h3>
+                <div id="listaPostsBlogAdmin" style="display: flex; flex-direction: column; gap: 14px;">
+                    <p style="color: #666;">Carregando postagens...</p>
+                </div>
+            </section>
+
         </main>
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="js/supabase.js"></script>
 
-    <script src="js/script.js?v=18"></script>
+    <script src="js/script.js?v=21"></script>
 </body>
 
 </html>

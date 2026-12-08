@@ -1221,6 +1221,18 @@ window.abrirAgenda = async function (nomeProfissional) {
 
     let avisoPacoteHtml = "";
 
+    // Aviso quando a agenda do profissional ainda não abriu
+    let avisoInicioHtml = "";
+    const inicioAgendaAviso = window.agendaInicioProfissional(profissionalAtual);
+    if (inicioAgendaAviso) {
+      const d0 = new Date();
+      const hojeStr = `${d0.getFullYear()}-${String(d0.getMonth() + 1).padStart(2, "0")}-${String(d0.getDate()).padStart(2, "0")}`;
+      if (inicioAgendaAviso > hojeStr) {
+        const [a, m, d] = inicioAgendaAviso.split("-");
+        avisoInicioHtml = `<div style="background: #E0F2F1; color: #0F4C5C; padding: 10px; text-align: center; font-weight: bold; border-radius: 6px; margin-bottom: 15px; border: 1px solid #99d5cf;">📅 Agenda disponível a partir de ${d}/${m}/${a}</div>`;
+      }
+    }
+
     // 👇 CORREÇÃO: Tiramos a variável velha e usamos apenas 'is_pacote'
     if (is_pacote) {
       avisoPacoteHtml = `<div style="background: #FFF3CD; color: #856404; padding: 10px; text-align: center; font-weight: bold; border-radius: 6px; margin-bottom: 15px; border: 1px solid #FFEEBA;">📦 MODO PACOTE ATIVADO (Sessão ${window.sessaoAtualPacote}/4) - Suas escolhas seguirão a regra de 30 dias.</div>`;
@@ -1232,6 +1244,7 @@ window.abrirAgenda = async function (nomeProfissional) {
             <div class="agenda-box">
             ${avisoPacoteHtml}
             <h2>Agenda de ${nomeProfissional}</h2>
+            ${avisoInicioHtml}
             <div id="calendario"></div>
             <h3>Horários disponíveis</h3>
             <div id="horarios"></div>
@@ -1557,6 +1570,18 @@ window.fecharAgenda = function () {
 /* =====================================================
    🔹 SISTEMA DE AGENDAMENTO (CALENDÁRIO E HORÁRIOS)
 ===================================================== */
+// Todas as agendas só abrem a partir desta data (AAAA-MM-DD)...
+const AGENDA_INICIO_GERAL = "2027-01-04";
+// ...exceto os profissionais de teste abaixo (comparados pelo nome, sem acento e sem diferenciar maiúsculas)
+const PROFISSIONAIS_SEM_RESTRICAO_AGENDA = ["Profissional 6"];
+
+window.agendaInicioProfissional = function (prof) {
+  if (!prof || !prof.nome) return AGENDA_INICIO_GERAL;
+  const norm = s => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+  const isento = PROFISSIONAIS_SEM_RESTRICAO_AGENDA.some(n => norm(n) === norm(prof.nome));
+  return isento ? null : AGENDA_INICIO_GERAL;
+};
+
 window.gerarCalendario = function () {
   const calendario = document.getElementById("calendario");
   if (!calendario) return;
@@ -1588,7 +1613,8 @@ window.gerarCalendario = function () {
     let diaSemana = dataAtual.getDay();
     let dataStr = `${dataAtual.getFullYear()}-${(dataAtual.getMonth() + 1).toString().padStart(2, '0')}-${dataAtual.getDate().toString().padStart(2, '0')}`;
 
-    if (diaSemana === 0 || diaSemana === 6) {
+    const inicioAgenda = window.agendaInicioProfissional(profissionalAtual);
+    if (diaSemana === 0 || diaSemana === 6 || (inicioAgenda && dataStr < inicioAgenda)) {
       div.classList.add("indisponivel");
     } else {
       div.classList.add("disponivel");
@@ -1615,6 +1641,12 @@ window.mostrarHorarios = async function () {
   const agora = new Date();
   const limiteTempo = new Date(agora.getTime());
   let [ano, mes, dia] = dataSelecionada.split("-");
+
+  const inicioAgenda = window.agendaInicioProfissional(profissionalAtual);
+  if (inicioAgenda && dataSelecionada < inicioAgenda) {
+    horariosDiv.innerHTML = "Esta agenda ainda não está aberta para esta data.";
+    return;
+  }
 
   let slots = window.gerarSlotsProfissional();
 
@@ -2364,7 +2396,8 @@ window.gerarCalendarioReagendar = function () {
     let diaSemana = dataAtual.getDay();
     let dataStr = `${dataAtual.getFullYear()}-${(dataAtual.getMonth() + 1).toString().padStart(2, '0')}-${dataAtual.getDate().toString().padStart(2, '0')}`;
 
-    if (diaSemana === 0 || diaSemana === 6) {
+    const inicioAgendaReag = window.agendaInicioProfissional(profissionalReagendarAtual);
+    if (diaSemana === 0 || diaSemana === 6 || (inicioAgendaReag && dataStr < inicioAgendaReag)) {
       div.classList.add("indisponivel");
     } else {
       let profSalvo = profissionalAtual;
@@ -2394,6 +2427,12 @@ window.mostrarHorariosReagendar = async function () {
 
   const agora = new Date(); const limiteTempo = new Date(agora.getTime());
   let [ano, mes, dia] = dataSelecionada.split("-");
+
+  const inicioAgendaReag = window.agendaInicioProfissional(profissionalReagendarAtual);
+  if (inicioAgendaReag && dataSelecionada < inicioAgendaReag) {
+    horariosDiv.innerHTML = "Esta agenda ainda não está aberta para esta data.";
+    return;
+  }
 
   let profSalvo = profissionalAtual; profissionalAtual = profissionalReagendarAtual;
   let slots = window.gerarSlotsProfissional();
@@ -2518,6 +2557,10 @@ window.mudarAbaAdmin = function (aba) {
     document.getElementById("abaContatos").classList.add("hidden");
   }
 
+  if (document.getElementById("abaBlog")) {
+    document.getElementById("abaBlog").classList.add("hidden");
+  }
+
   document.querySelectorAll(".sidebar-menu li").forEach(li => li.classList.remove("ativo"));
 
   if (aba === 'visaoGeral') {
@@ -2540,6 +2583,10 @@ window.mudarAbaAdmin = function (aba) {
     if (document.getElementById("abaContatos")) document.getElementById("abaContatos").classList.remove("hidden");
     if (document.getElementById("menuContatos")) document.getElementById("menuContatos").classList.add("ativo");
     window.renderizarAdminContatos();
+  } else if (aba === 'blog') {
+    if (document.getElementById("abaBlog")) document.getElementById("abaBlog").classList.remove("hidden");
+    if (document.getElementById("menuBlog")) document.getElementById("menuBlog").classList.add("ativo");
+    window.renderizarAdminBlog();
   }
 }
 
@@ -5105,17 +5152,84 @@ window.carregarHistoricoFinanceiroAdmin = async function () {
     cards.join("");
 };
 
-window.abrirCurriculo = async function (caminho) {
-  const { data, error } = await supabaseClient
-    .storage.from("curriculos")
-    .createSignedUrl(caminho, 60); // link válido por 60 segundos
+function normalizarCaminhoCurriculo(caminhoBruto) {
+  if (!caminhoBruto) return "";
+  let limpo = String(caminhoBruto).trim();
 
-  if (error) {
-    alert("Não foi possível abrir o currículo.");
-    console.error(error);
+  // Se vier uma URL completa do Supabase Storage, extrai o caminho após /curriculos/
+  const matchUrl = limpo.match(/\/storage\/v1\/object\/(?:public|sign|authenticated)\/curriculos\/(.+?)(?:\?.*)?$/i);
+  if (matchUrl && matchUrl[1]) {
+    limpo = decodeURIComponent(matchUrl[1]);
+  }
+
+  // Remove barra inicial e prefixo "curriculos/" caso venha duplicado
+  limpo = limpo.replace(/^\/+/, "").replace(/^curriculos\//i, "");
+  return limpo;
+}
+
+window.abrirCurriculo = async function (caminho) {
+  const caminhoLimpo = normalizarCaminhoCurriculo(caminho);
+
+  if (!caminhoLimpo) {
+    alert("Caminho do currículo inválido ou não informado.");
     return;
   }
-  window.open(data.signedUrl, "_blank");
+
+  let { data, error } = await supabaseClient
+    .storage
+    .from("curriculos")
+    .createSignedUrl(caminhoLimpo, 60);
+
+  // Fallback: se não encontrou o nome exato, busca arquivos com o mesmo CPF
+  if (error && /object not found/i.test(error.message || "")) {
+    const prefixoCpf = caminhoLimpo.split("_")[0];
+    if (prefixoCpf && /^\d{11}$/.test(prefixoCpf)) {
+      const { data: lista } = await supabaseClient
+        .storage
+        .from("curriculos")
+        .list("", {
+          search: prefixoCpf,
+          sortBy: { column: "created_at", order: "desc" },
+        });
+
+      const candidatosArquivo = (lista || []).filter(
+        (item) => item.name && item.name.startsWith(prefixoCpf + "_")
+      );
+
+      // Se houver mais de um arquivo para o mesmo CPF, pega o mais recente
+      const escolhido = candidatosArquivo[0];
+
+      if (escolhido) {
+        console.warn("Usando arquivo encontrado por prefixo do CPF:", {
+          esperado: caminhoLimpo,
+          encontrado: escolhido.name,
+          totalEncontrados: candidatosArquivo.length,
+        });
+
+        const retry = await supabaseClient
+          .storage
+          .from("curriculos")
+          .createSignedUrl(escolhido.name, 60);
+
+        data = retry.data;
+        error = retry.error;
+      }
+    }
+  }
+
+  if (error || !data || !data.signedUrl) {
+    console.error("Erro ao gerar URL assinada do currículo:", {
+      caminhoOriginal: caminho,
+      caminhoLimpo,
+      error,
+    });
+    alert(
+      `Currículo não encontrado no armazenamento (${caminhoLimpo}). Verifique se o arquivo foi enviado corretamente ao bucket 'curriculos'.`
+    );
+    return;
+  }
+
+  window.open(data.signedUrl, "_blank", "noopener,noreferrer");
 };
 
 /* =====================================================
@@ -5344,4 +5458,732 @@ document.addEventListener("DOMContentLoaded", function () {
       if (btn) { btn.innerText = textoOriginal; btn.disabled = false; }
     }
   });
+});
+
+/* =====================================================
+   📰 SISTEMA DE BLOG (PAINEL ADMIN + PÁGINA BLOG.HTML)
+===================================================== */
+
+const PAGINAS_PERMITIDAS_BOTAO_BLOG = [
+  "index.html",
+  "conheca.html",
+  "profissionais.html",
+  "profissionais.html?esp=psicologia",
+  "profissionais.html?esp=nutricao",
+  "profissionais.html?esp=fono",
+  "contato.html",
+  "area-paciente.html",
+  "area-profissional.html",
+  "trabalhe-conosco.html",
+  "termos.html"
+];
+
+const TAMANHO_FONTE_MIN_BLOG = 8;
+const TAMANHO_FONTE_MAX_BLOG = 72;
+let ultimaSelecaoEditorBlog = null;
+
+function normalizarTamanhoFonteBlog(valor) {
+  if (valor === null || valor === undefined) return null;
+  const match = String(valor).trim().match(/^(\d{1,2})(?:px)?$/i);
+  if (!match) return null;
+  const num = parseInt(match[1], 10);
+  if (Number.isNaN(num) || num < TAMANHO_FONTE_MIN_BLOG || num > TAMANHO_FONTE_MAX_BLOG) {
+    return null;
+  }
+  return `${num}px`;
+}
+
+function popularSeletorTamanhoFonteBlog() {
+  const select = document.getElementById("selectTamanhoFonteBlog");
+  if (!select || select.dataset.populado === "1") return;
+  select.dataset.populado = "1";
+
+  const tamanhosComuns = [8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 25, 28, 32, 36, 40, 48, 50, 56, 64, 72];
+  for (let n = TAMANHO_FONTE_MIN_BLOG; n <= TAMANHO_FONTE_MAX_BLOG; n++) {
+    if (!tamanhosComuns.includes(n)) tamanhosComuns.push(n);
+  }
+  tamanhosComuns.sort((a, b) => a - b);
+
+  tamanhosComuns.forEach(tam => {
+    const opt = document.createElement("option");
+    opt.value = `${tam}px`;
+    opt.textContent = `${tam}`;
+    select.appendChild(opt);
+  });
+}
+
+function validarDestinoBotaoBlog(destino) {
+  const limpo = String(destino || "").trim();
+  if (!limpo) return null;
+  if (limpo.toLowerCase().includes("admin")) return null;
+  return PAGINAS_PERMITIDAS_BOTAO_BLOG.includes(limpo) ? limpo : null;
+}
+
+function sanitizarHTMLPostBlog(htmlBruto) {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(`<div>${htmlBruto || ""}</div>`, "text/html");
+  const tagsPermitidas = new Set(["P", "BR", "B", "STRONG", "I", "EM", "U", "UL", "OL", "LI", "IMG", "DIV", "SPAN"]);
+
+  function limparNo(no) {
+    const filhos = Array.from(no.childNodes);
+    filhos.forEach(filho => {
+      if (filho.nodeType === Node.ELEMENT_NODE) {
+        const tag = filho.tagName.toUpperCase();
+        if (!tagsPermitidas.has(tag)) {
+          if (tag === "SCRIPT" || tag === "STYLE" || tag === "IFRAME") {
+            filho.remove();
+          } else {
+            const texto = document.createTextNode(filho.textContent || "");
+            filho.replaceWith(texto);
+          }
+          return;
+        }
+
+        const tamanhoNormalizado = filho.style
+          ? normalizarTamanhoFonteBlog(filho.style.fontSize)
+          : null;
+
+        Array.from(filho.attributes).forEach(attr => {
+          const nomeAttr = attr.name.toLowerCase();
+          if (tag === "IMG" && (nomeAttr === "src" || nomeAttr === "alt")) {
+            const val = attr.value.trim();
+            if (nomeAttr === "src" && !/^https?:\/\//i.test(val) && !/^data:image\//i.test(val)) {
+              filho.removeAttribute(attr.name);
+            }
+          } else {
+            filho.removeAttribute(attr.name);
+          }
+        });
+
+        if (tag === "IMG") {
+          filho.style.maxWidth = "100%";
+          filho.style.height = "auto";
+          filho.style.borderRadius = "8px";
+          filho.style.margin = "14px 0";
+          filho.style.display = "block";
+        } else if (tamanhoNormalizado) {
+          filho.style.fontSize = tamanhoNormalizado;
+        }
+
+        limparNo(filho);
+      }
+    });
+  }
+
+  const raiz = doc.body.firstElementChild;
+  if (raiz) limparNo(raiz);
+  return raiz ? raiz.innerHTML : "";
+}
+
+function formatarDataCurtaBlog(isoStr) {
+  if (!isoStr) return "";
+  const dt = new Date(isoStr);
+  if (isNaN(dt.getTime())) return "";
+  const meses = [
+    "janeiro", "fevereiro", "março", "abril", "maio", "junho",
+    "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"
+  ];
+  const dia = dt.getDate();
+  const mes = meses[dt.getMonth()];
+  return `${dia} de ${mes}`;
+}
+
+async function uploadImagemBlogSupabase(arquivo) {
+  if (!arquivo) return null;
+  if (!arquivo.type.startsWith("image/")) {
+    throw new Error("Selecione apenas arquivos de imagem (JPG, PNG, WEBP).");
+  }
+  if (arquivo.size > 6 * 1024 * 1024) {
+    throw new Error("A imagem deve ter no máximo 6 MB.");
+  }
+
+  const ext = (arquivo.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const nomeUnico = `post_${Date.now()}_${Math.random().toString(36).substring(2, 8)}.${ext}`;
+
+  const { error } = await supabaseClient
+    .storage
+    .from("blog-imagens")
+    .upload(nomeUnico, arquivo, { cacheControl: "3600", upsert: false });
+
+  if (error) {
+    throw new Error("Erro ao enviar imagem: " + error.message);
+  }
+
+  const { data: urlData } = supabaseClient
+    .storage
+    .from("blog-imagens")
+    .getPublicUrl(nomeUnico);
+
+  return urlData.publicUrl;
+}
+
+// --- Controles do Editor no Painel Admin ---
+window.executarComandoEditorBlog = function (comando, valor = null) {
+  const editor = document.getElementById("editorConteudoBlog");
+  if (!editor) return;
+  editor.focus();
+  document.execCommand(comando, false, valor);
+};
+
+window.salvarSelecaoEditorBlog = function () {
+  const editor = document.getElementById("editorConteudoBlog");
+  const sel = window.getSelection();
+  if (!editor || !sel || sel.rangeCount === 0) return;
+  const range = sel.getRangeAt(0);
+  if (editor.contains(range.commonAncestorContainer)) {
+    ultimaSelecaoEditorBlog = range.cloneRange();
+  }
+};
+
+window.alterarTamanhoFonteBlog = function (valorTamanho) {
+  const editor = document.getElementById("editorConteudoBlog");
+  const select = document.getElementById("selectTamanhoFonteBlog");
+  const tamanhoPx = normalizarTamanhoFonteBlog(valorTamanho);
+
+  if (!editor) return;
+  if (!tamanhoPx) {
+    if (valorTamanho) {
+      alert(`Escolha um tamanho de fonte entre ${TAMANHO_FONTE_MIN_BLOG} e ${TAMANHO_FONTE_MAX_BLOG}.`);
+    }
+    if (select) select.value = "";
+    return;
+  }
+
+  editor.focus();
+  const sel = window.getSelection();
+
+  if (ultimaSelecaoEditorBlog && sel) {
+    sel.removeAllRanges();
+    sel.addRange(ultimaSelecaoEditorBlog);
+  }
+
+  if (sel && sel.rangeCount > 0 && !sel.isCollapsed && editor.contains(sel.anchorNode)) {
+    const range = sel.getRangeAt(0);
+    const span = document.createElement("span");
+    span.style.fontSize = tamanhoPx;
+
+    try {
+      range.surroundContents(span);
+    } catch {
+      const fragmento = range.extractContents();
+      span.appendChild(fragmento);
+      range.insertNode(span);
+    }
+
+    const novoRange = document.createRange();
+    novoRange.selectNodeContents(span);
+    sel.removeAllRanges();
+    sel.addRange(novoRange);
+    ultimaSelecaoEditorBlog = novoRange.cloneRange();
+  } else {
+    editor.style.fontSize = tamanhoPx;
+  }
+
+  if (select) select.value = "";
+};
+
+window.alternarConfigBotaoBlog = function () {
+  const chk = document.getElementById("blogUsarBotao");
+  const box = document.getElementById("configBotaoBlog");
+  if (!chk || !box) return;
+  box.style.display = chk.checked ? "flex" : "none";
+};
+
+window.previewCapaBlogAdmin = function (input) {
+  const previewBox = document.getElementById("previewCapaBlogContainer");
+  const previewImg = document.getElementById("previewCapaBlogImg");
+  const btnRemover = document.getElementById("btnRemoverCapaBlog");
+
+  if (input && input.files && input.files[0]) {
+    const reader = new FileReader();
+    reader.onload = function (e) {
+      if (previewImg) previewImg.src = e.target.result;
+      if (previewBox) previewBox.style.display = "block";
+      if (btnRemover) btnRemover.style.display = "inline-block";
+    };
+    reader.readAsDataURL(input.files[0]);
+  }
+};
+
+window.removerCapaBlogAdmin = function () {
+  const input = document.getElementById("blogCapaInput");
+  const urlAtual = document.getElementById("blogCapaUrlAtual");
+  const previewBox = document.getElementById("previewCapaBlogContainer");
+  const previewImg = document.getElementById("previewCapaBlogImg");
+  const btnRemover = document.getElementById("btnRemoverCapaBlog");
+
+  if (input) input.value = "";
+  if (urlAtual) urlAtual.value = "";
+  if (previewImg) previewImg.src = "";
+  if (previewBox) previewBox.style.display = "none";
+  if (btnRemover) btnRemover.style.display = "none";
+};
+
+window.inserirImagemNoCorpoBlog = async function (input) {
+  if (!input || !input.files || !input.files[0]) return;
+  const arquivo = input.files[0];
+  const editor = document.getElementById("editorConteudoBlog");
+  if (!editor) return;
+
+  try {
+    const urlImagem = await uploadImagemBlogSupabase(arquivo);
+    editor.focus();
+    const imgHtml = `<p><img src="${escaparHTML(urlImagem)}" alt="Imagem do artigo"></p><p><br></p>`;
+    document.execCommand("insertHTML", false, imgHtml);
+  } catch (err) {
+    console.error(err);
+    alert("❌ " + err.message);
+  } finally {
+    input.value = "";
+  }
+};
+
+window.resetarFormularioBlogAdmin = function () {
+  document.getElementById("blogPostIdEdicao").value = "";
+  document.getElementById("tituloFormBlogAdmin").innerText = "✍️ Nova Postagem";
+  document.getElementById("blogTitulo").value = "";
+  const editor = document.getElementById("editorConteudoBlog");
+  if (editor) {
+    editor.style.fontSize = "15px";
+    editor.innerHTML = "<p>Escreva o conteúdo da postagem aqui...</p>";
+  }
+  const selFonte = document.getElementById("selectTamanhoFonteBlog");
+  if (selFonte) selFonte.value = "";
+  window.removerCapaBlogAdmin();
+
+  const chk = document.getElementById("blogUsarBotao");
+  if (chk) chk.checked = false;
+  window.alternarConfigBotaoBlog();
+  document.getElementById("blogBotaoTexto").value = "";
+  document.getElementById("blogBotaoDestino").value = "index.html";
+
+  const btnPub = document.getElementById("btnPublicarPostBlog");
+  const btnCanc = document.getElementById("btnCancelarEdicaoBlog");
+  if (btnPub) btnPub.innerText = "🚀 Publicar Postagem";
+  if (btnCanc) btnCanc.style.display = "none";
+};
+
+window.salvarPostagemBlogAdmin = async function () {
+  const titulo = document.getElementById("blogTitulo").value.trim();
+  const editor = document.getElementById("editorConteudoBlog");
+  const conteudoLimpo = sanitizarHTMLPostBlog(editor ? editor.innerHTML : "");
+  const textoPuro = (editor ? editor.innerText : "").trim();
+  const idEdicao = document.getElementById("blogPostIdEdicao").value.trim();
+
+  if (!titulo) {
+    alert("Digite o título da postagem.");
+    return;
+  }
+
+  if (!textoPuro && !conteudoLimpo.includes("<img")) {
+    alert("Escreva o conteúdo da postagem antes de publicar.");
+    return;
+  }
+
+  const usarBotao = document.getElementById("blogUsarBotao").checked;
+  let botaoTexto = null;
+  let botaoDestino = null;
+
+  if (usarBotao) {
+    botaoTexto = document.getElementById("blogBotaoTexto").value.trim();
+    const destinoEscolhido = document.getElementById("blogBotaoDestino").value;
+    botaoDestino = validarDestinoBotaoBlog(destinoEscolhido);
+
+    if (!botaoTexto) {
+      alert("Digite o texto que aparecerá dentro do botão.");
+      return;
+    }
+    if (!botaoDestino) {
+      alert("Selecione uma página interna válida (a página do administrador não é permitida).");
+      return;
+    }
+  }
+
+  const btn = document.getElementById("btnPublicarPostBlog");
+  const textoBtnOriginal = btn.innerText;
+  btn.disabled = true;
+  btn.innerText = "⏳ Salvando...";
+
+  try {
+    let capaUrl = document.getElementById("blogCapaUrlAtual").value.trim() || null;
+    const capaInput = document.getElementById("blogCapaInput");
+    if (capaInput && capaInput.files && capaInput.files[0]) {
+      capaUrl = await uploadImagemBlogSupabase(capaInput.files[0]);
+    }
+
+    const payload = {
+      titulo,
+      capa_url: capaUrl,
+      conteudo_html: conteudoLimpo,
+      botao_texto: botaoTexto,
+      botao_destino: botaoDestino,
+      autor: "Por equipe Integra Saúde",
+      atualizado_em: new Date().toISOString()
+    };
+
+    let error = null;
+    if (idEdicao) {
+      ({ error } = await supabaseClient.from("blog_posts").update(payload).eq("id", idEdicao));
+    } else {
+      ({ error } = await supabaseClient.from("blog_posts").insert([payload]));
+    }
+
+    if (error) throw error;
+
+    alert(idEdicao ? "✅ Postagem atualizada com sucesso!" : "✅ Postagem publicada no Blog!");
+    window.resetarFormularioBlogAdmin();
+    await window.renderizarAdminBlog();
+  } catch (err) {
+    console.error("Erro ao salvar postagem:", err);
+    alert("❌ Erro ao salvar postagem: " + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.innerText = textoBtnOriginal;
+  }
+};
+
+window.editarPostagemBlogAdmin = function (idPost) {
+  const post = (window.postsBlogAdminCache || {})[String(idPost)];
+  if (!post) {
+    alert("Não foi possível localizar os dados desta postagem.");
+    return;
+  }
+
+  document.getElementById("blogPostIdEdicao").value = post.id;
+  document.getElementById("tituloFormBlogAdmin").innerText = "✏️ Editando Postagem";
+  document.getElementById("blogTitulo").value = post.titulo || "";
+  document.getElementById("editorConteudoBlog").innerHTML = post.conteudo_html || "";
+
+  if (post.capa_url) {
+    document.getElementById("blogCapaUrlAtual").value = post.capa_url;
+    document.getElementById("previewCapaBlogImg").src = post.capa_url;
+    document.getElementById("previewCapaBlogContainer").style.display = "block";
+    document.getElementById("btnRemoverCapaBlog").style.display = "inline-block";
+  } else {
+    window.removerCapaBlogAdmin();
+  }
+
+  const chk = document.getElementById("blogUsarBotao");
+  if (post.botao_texto && post.botao_destino) {
+    chk.checked = true;
+    window.alternarConfigBotaoBlog();
+    document.getElementById("blogBotaoTexto").value = post.botao_texto;
+    document.getElementById("blogBotaoDestino").value = validarDestinoBotaoBlog(post.botao_destino) || "index.html";
+  } else {
+    chk.checked = false;
+    window.alternarConfigBotaoBlog();
+    document.getElementById("blogBotaoTexto").value = "";
+  }
+
+  document.getElementById("btnPublicarPostBlog").innerText = "💾 Salvar Alterações";
+  document.getElementById("btnCancelarEdicaoBlog").style.display = "inline-block";
+  document.getElementById("abaBlog").scrollIntoView({ behavior: "smooth" });
+};
+
+window.excluirPostagemBlogAdmin = async function (idPost) {
+  if (!confirm("Tem certeza que deseja excluir esta postagem do blog?")) return;
+
+  const { error } = await supabaseClient.from("blog_posts").delete().eq("id", idPost);
+  if (error) {
+    alert("❌ Erro ao excluir postagem: " + error.message);
+    return;
+  }
+
+  await window.renderizarAdminBlog();
+};
+
+function configurarEventosListaBlogAdmin(listaDiv) {
+  if (!listaDiv || listaDiv.dataset.eventosConfigurados === "1") return;
+  listaDiv.dataset.eventosConfigurados = "1";
+
+  listaDiv.addEventListener("click", function (e) {
+    const btnEditar = e.target.closest(".btn-editar-post-blog");
+    if (btnEditar) {
+      const idPost = btnEditar.getAttribute("data-post-id");
+      if (idPost) window.editarPostagemBlogAdmin(idPost);
+      return;
+    }
+
+    const btnExcluir = e.target.closest(".btn-excluir-post-blog");
+    if (btnExcluir) {
+      const idPost = btnExcluir.getAttribute("data-post-id");
+      if (idPost) window.excluirPostagemBlogAdmin(idPost);
+    }
+  });
+}
+
+window.renderizarAdminBlog = async function () {
+  const listaDiv = document.getElementById("listaPostsBlogAdmin");
+  if (!listaDiv) return;
+
+  configurarEventosListaBlogAdmin(listaDiv);
+  listaDiv.innerHTML = "<p style='color: #666;'>⏳ Carregando postagens...</p>";
+
+  const { data: posts, error } = await supabaseClient
+    .from("blog_posts")
+    .select("*")
+    .order("criado_em", { ascending: false });
+
+  if (error) {
+    listaDiv.innerHTML = `<p style="color: #d9534f;">Erro ao carregar postagens: ${escaparHTML(error.message)}</p>`;
+    return;
+  }
+
+  if (!posts || posts.length === 0) {
+    listaDiv.innerHTML = "<p style='color: #666;'>Nenhuma postagem publicada ainda.</p>";
+    return;
+  }
+
+  window.postsBlogAdminCache = {};
+  listaDiv.innerHTML = posts.map(post => {
+    const idStr = String(post.id);
+    window.postsBlogAdminCache[idStr] = post;
+    const dataFmt = formatarDataCurtaBlog(post.criado_em);
+    const thumb = post.capa_url
+      ? `<img src="${escaparHTML(post.capa_url)}" alt="Capa" style="width: 110px; height: 74px; object-fit: cover; border-radius: 6px; border: 1px solid #e2e8f0;">`
+      : `<div style="width: 110px; height: 74px; border-radius: 6px; background: #e2e8f0; display: flex; align-items: center; justify-content: center; color: #64748b; font-size: 12px;">Sem capa</div>`;
+
+    return `
+      <div style="background: #fff; padding: 16px; border-radius: 8px; border-left: 5px solid #0F766E; box-shadow: 0 2px 6px rgba(0,0,0,0.05); display: flex; justify-content: space-between; align-items: center; gap: 15px; flex-wrap: wrap;">
+        <div style="display: flex; align-items: center; gap: 14px; flex: 1; min-width: 240px;">
+          ${thumb}
+          <div>
+            <h4 style="margin: 0 0 4px 0; color: #0F4C5C; font-size: 16px;">${escaparHTML(post.titulo)}</h4>
+            <p style="margin: 0; font-size: 12px; color: #64748b;">
+              Por equipe Integra Saúde • ${escaparHTML(dataFmt)}
+              ${post.botao_texto ? ` • Botão: "${escaparHTML(post.botao_texto)}" → ${escaparHTML(post.botao_destino)}` : ""}
+            </p>
+          </div>
+        </div>
+        <div style="display: flex; gap: 8px;">
+          <button type="button" class="btn-editar-post-blog" data-post-id="${escaparHTML(idStr)}"
+            style="background: #0E5F73; color: #fff; border: none; padding: 8px 14px; border-radius: 5px; font-weight: bold; font-size: 12px; cursor: pointer;">
+            ✏️ Editar
+          </button>
+          <button type="button" class="btn-excluir-post-blog" data-post-id="${escaparHTML(idStr)}"
+            style="background: #d9534f; color: #fff; border: none; padding: 8px 14px; border-radius: 5px; font-weight: bold; font-size: 12px; cursor: pointer;">
+            🗑️ Excluir
+          </button>
+        </div>
+      </div>
+    `;
+  }).join("");
+};
+
+function configurarEventosGridBlogPublico(grid) {
+  if (!grid || grid.dataset.eventosConfigurados === "1") return;
+  grid.dataset.eventosConfigurados = "1";
+
+  grid.addEventListener("click", function (e) {
+    const card = e.target.closest(".blog-card-integra");
+    if (!card) return;
+    const idPost = card.getAttribute("data-post-id");
+    if (idPost) window.abrirArtigoBlogModal(idPost);
+  });
+}
+
+// --- Renderização Pública na Página blog.html ---
+window.carregarPostsPaginaBlog = async function () {
+  const grid = document.querySelector(".nb-articles-grid");
+  if (!grid) return;
+
+  configurarEventosGridBlogPublico(grid);
+
+  // Atualiza estilos sem arredondamento cortando o rodapé do card
+  let style = document.getElementById("estilosBlogIntegra");
+  if (!style) {
+    style = document.createElement("style");
+    style.id = "estilosBlogIntegra";
+    document.head.appendChild(style);
+  }
+  style.textContent = `
+    .nb-articles-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 28px;
+      align-items: stretch;
+    }
+    .blog-card-integra {
+      background: transparent;
+      border-radius: 0;
+      overflow: visible;
+      display: flex;
+      flex-direction: column;
+      cursor: pointer;
+      padding: 0 2px 6px 2px;
+      transition: transform 0.2s ease;
+    }
+    .blog-card-integra:hover {
+      transform: translateY(-4px);
+    }
+    .blog-card-capa {
+      width: 100%;
+      height: 205px;
+      object-fit: cover;
+      border-radius: 10px;
+      background: #e6eff2;
+      display: block;
+    }
+    .blog-card-titulo {
+      color: #1e4b7a;
+      font-size: 20px;
+      font-weight: 600;
+      line-height: 1.35;
+      margin: 14px 0 18px 0;
+      overflow-wrap: break-word;
+    }
+    .blog-card-rodape {
+      margin-top: auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      font-size: 13px;
+      color: #5b6b7c;
+      width: 100%;
+    }
+    .blog-card-autor {
+      font-weight: 600;
+      color: #4a5b6c;
+    }
+    .blog-card-data {
+      font-size: 12px;
+      color: #7b8a99;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .blog-artigo-conteudo p {
+      margin-bottom: 14px;
+      line-height: 1.75;
+      color: #2c3e50;
+      font-size: 16px;
+    }
+    .blog-artigo-conteudo ul,
+    .blog-artigo-conteudo ol {
+      margin: 0 0 16px 24px;
+      line-height: 1.75;
+      color: #2c3e50;
+      font-size: 16px;
+    }
+    .blog-artigo-conteudo li {
+      margin-bottom: 6px;
+    }
+  `;
+
+  grid.innerHTML = `<p style="grid-column: 1 / -1; color: #555; text-align: center; padding: 30px;">⏳ Carregando artigos...</p>`;
+
+  const { data: posts, error } = await supabaseClient
+    .from("blog_posts")
+    .select("*")
+    .order("criado_em", { ascending: false });
+
+  if (error) {
+    console.error("Erro ao carregar blog:", error);
+    grid.innerHTML = `<p style="grid-column: 1 / -1; color: #d9534f; text-align: center;">Não foi possível carregar as postagens no momento.</p>`;
+    return;
+  }
+
+  if (!posts || posts.length === 0) {
+    grid.innerHTML = `<p style="grid-column: 1 / -1; color: #64748b; text-align: center; padding: 30px;">Nenhuma postagem publicada ainda. Volte em breve!</p>`;
+    return;
+  }
+
+  window.postsBlogPublicoCache = {};
+  grid.innerHTML = posts.map(post => {
+    const idStr = String(post.id);
+    window.postsBlogPublicoCache[idStr] = post;
+    const dataCurta = formatarDataCurtaBlog(post.criado_em);
+    const capaHtml = post.capa_url
+      ? `<img class="blog-card-capa" src="${escaparHTML(post.capa_url)}" alt="${escaparHTML(post.titulo)}">`
+      : `<div class="blog-card-capa" style="display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#0F4C5C,#0F766E);color:#fff;font-weight:700;font-size:18px;">Integra Saúde</div>`;
+
+    return `
+      <article class="blog-card-integra" data-post-id="${escaparHTML(idStr)}">
+        ${capaHtml}
+        <h2 class="blog-card-titulo">${escaparHTML(post.titulo)}</h2>
+        <div class="blog-card-rodape">
+          <span class="blog-card-autor">Por equipe Integra Saúde</span>
+          <span class="blog-card-data">${escaparHTML(dataCurta)}</span>
+        </div>
+      </article>
+    `;
+  }).join("");
+
+  const params = new URLSearchParams(window.location.search);
+  const postIdUrl = params.get("post");
+  if (postIdUrl && window.postsBlogPublicoCache[postIdUrl]) {
+    window.abrirArtigoBlogModal(postIdUrl);
+  }
+};
+
+window.abrirArtigoBlogModal = function (idPost) {
+  const post = (window.postsBlogPublicoCache || {})[String(idPost)];
+  if (!post) return;
+
+  let modal = document.getElementById("modalLeituraBlog");
+  if (!modal) {
+    modal = document.createElement("div");
+    modal.id = "modalLeituraBlog";
+    modal.style.cssText = `
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.72);
+      display: none; align-items: center; justify-content: center;
+      z-index: 99999; padding: 18px;
+    `;
+    modal.innerHTML = `
+      <div style="background: #fff; width: 100%; max-width: 780px; max-height: 90vh; overflow-y: auto; border-radius: 14px; padding: 28px; box-shadow: 0 18px 40px rgba(0,0,0,0.28); position: relative; font-family: 'Montserrat', sans-serif;">
+        <button type="button" onclick="fecharArtigoBlogModal()"
+          style="position: sticky; top: 0; float: right; background: #f1f5f9; border: none; border-radius: 50%; width: 34px; height: 34px; font-size: 16px; font-weight: bold; color: #334155; cursor: pointer;">
+          ✖
+        </button>
+        <div id="conteudoModalArtigoBlog"></div>
+      </div>
+    `;
+    modal.addEventListener("click", function (e) {
+      if (e.target === modal) window.fecharArtigoBlogModal();
+    });
+    document.body.appendChild(modal);
+  }
+
+  const dataCurta = formatarDataCurtaBlog(post.criado_em);
+  const capaTopo = post.capa_url
+    ? `<img src="${escaparHTML(post.capa_url)}" alt="${escaparHTML(post.titulo)}" style="width: 100%; max-height: 360px; object-fit: cover; border-radius: 12px; margin-bottom: 20px;">`
+    : "";
+
+  const destinoSeguro = validarDestinoBotaoBlog(post.botao_destino);
+  const botaoFinalHtml = (post.botao_texto && destinoSeguro)
+    ? `<div style="margin-top: 26px;">
+         <a href="${escaparHTML(destinoSeguro)}"
+            style="display: inline-block; background: #0F766E; color: #fff; text-decoration: none; font-weight: 700; padding: 13px 24px; border-radius: 8px; font-size: 15px;">
+            ${escaparHTML(post.botao_texto)}
+         </a>
+       </div>`
+    : "";
+
+  document.getElementById("conteudoModalArtigoBlog").innerHTML = `
+    ${capaTopo}
+    <h1 style="color: #0F4C5C; font-size: 26px; line-height: 1.3; margin: 0 0 18px 0;">${escaparHTML(post.titulo)}</h1>
+    <div class="blog-artigo-conteudo">
+      ${sanitizarHTMLPostBlog(post.conteudo_html)}
+    </div>
+    ${botaoFinalHtml}
+    <div style="margin-top: 28px; padding-top: 16px; border-top: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; color: #5b6b7c; font-size: 14px;">
+      <strong style="color: #334155;">Por equipe Integra Saúde</strong>
+      <span>${escaparHTML(dataCurta)}</span>
+    </div>
+  `;
+
+  modal.style.display = "flex";
+};
+
+window.fecharArtigoBlogModal = function () {
+  const modal = document.getElementById("modalLeituraBlog");
+  if (modal) modal.style.display = "none";
+};
+
+document.addEventListener("DOMContentLoaded", function () {
+  popularSeletorTamanhoFonteBlog();
+
+  if (document.querySelector(".nb-articles-grid")) {
+    window.carregarPostsPaginaBlog();
+  }
 });
