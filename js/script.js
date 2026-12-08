@@ -165,158 +165,235 @@ let dataSelecionada = null;
 let horarioSelecionado = null;
 let consultaParaCancelar = null;
 
-function obterTimestampFimConsulta(consulta) {
-  if (!consulta || !consulta.data_consulta) return null;
-
-  const horaStr = (consulta.horario_consulta || "00:00").slice(0, 5);
-  const [ano, mes, dia] = String(consulta.data_consulta).split("-").map(Number);
-  const [hora, minuto] = horaStr.split(":").map(Number);
-
-  if (!ano || !mes || !dia) return null;
-
-  const inicio = new Date(ano, mes - 1, dia, hora || 0, minuto || 0, 0);
-  const duracaoMin = Number(consulta.duracao_minutos) || 60;
-  return inicio.getTime() + duracaoMin * 60 * 1000;
-}
-
-function normalizarStatusConsultaPaciente(consulta, agoraMs = Date.now()) {
-  const statusOriginal = (consulta.status_geral || "agendada").toLowerCase();
-  const tempoFim = obterTimestampFimConsulta(consulta);
-
-  // Se estava agendada mas o horário já terminou, trata como consulta perdida
-  if (statusOriginal === "agendada" && tempoFim && agoraMs >= tempoFim) {
-    return "ausente";
-  }
-
-  return statusOriginal;
-}
-
-window.mudarAbaPaciente = function (abaId, btnClicado) {
-  const container = document.getElementById("muralDeConsultas") || document;
-  container.querySelectorAll(".pac-tab-content").forEach((el) => {
-    el.style.display = "none";
-  });
-
-  container.querySelectorAll(".pac-tab-btn").forEach((btn) => {
-    btn.classList.remove("ativa", "active");
-  });
-
-  const alvo = document.getElementById(abaId);
-  if (alvo) {
-    alvo.style.display = "block";
-  }
-
-  if (btnClicado) {
-    btnClicado.classList.add("ativa", "active");
-  }
-};
-
-window.atualizarDashboardPaciente = async function (listaConsultas) {
+window.atualizarDashboardPaciente = async function () {
   const mural = document.getElementById("muralDeConsultas");
   if (!mural) return;
 
-  const consultasBase = Array.isArray(listaConsultas)
-    ? listaConsultas
-    : Array.isArray(window.minhasConsultas)
-      ? window.minhasConsultas
-      : [];
+  const usuarioLogado = await getUsuarioLogado();
+  if (!usuarioLogado) return;
 
-  const agoraMs = Date.now();
+  const fotoSidebar = document.getElementById("fotoPerfilSidebar");
+  if (fotoSidebar && usuarioLogado.foto_perfil_url) {
+    fotoSidebar.src = usuarioLogado.foto_perfil_url;
+  }
 
-  const consultasNormalizadas = consultasBase.map((c) => ({
-    ...c,
-    _statusEfetivo: normalizarStatusConsultaPaciente(c, agoraMs),
-  }));
+  const minhasConsultas = await buscarConsultasPaciente(usuarioLogado.cpf);
 
-  const pendentes = consultasNormalizadas.filter(
-    (c) => c._statusEfetivo === "agendada" && !c.is_pacote
-  );
-  const pacotes = consultasNormalizadas.filter(
-    (c) => c._statusEfetivo === "agendada" && Boolean(c.is_pacote)
-  );
-  const realizadas = consultasNormalizadas.filter(
-    (c) => c._statusEfetivo === "finalizada" || c._statusEfetivo === "realizada"
-  );
-  const canceladas = consultasNormalizadas.filter(
-    (c) => c._statusEfetivo === "cancelada"
-  );
-  const perdidas = consultasNormalizadas.filter(
-    (c) => c._statusEfetivo === "ausente" || c._statusEfetivo === "perdida"
-  );
+  // Consultas 'agendada' cujo horário já passou vão para a aba certa (mesma regra do painel do profissional)
+  const TOLERANCIA_MIN = 90;
+  const agoraAuto = Date.now();
+  minhasConsultas.forEach(c => {
+    if (c.status_geral !== 'agendada') return;
+    const [a, me, d] = c.data.split("-");
+    const [hh, mm] = c.hora.split(":");
+    const limite = new Date(a, me - 1, d, parseInt(hh), parseInt(mm)).getTime() + TOLERANCIA_MIN * 60 * 1000;
+    if (agoraAuto >= limite) {
+      c.status_geral = (c.status_profissional === 'na_sala') ? 'finalizada' : 'ausente';
+    }
+  });
 
-  mural.innerHTML = `
-    <div class="pac-abas-menu" style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px;">
-      <button type="button" class="pac-tab-btn ativa" onclick="mudarAbaPaciente('tabPacPendentes', this)">
-        Pendentes (${pendentes.length})
-      </button>
-      <button type="button" class="pac-tab-btn" onclick="mudarAbaPaciente('tabPacPacotes', this)">
-        Pacotes (${pacotes.length})
-      </button>
-      <button type="button" class="pac-tab-btn" onclick="mudarAbaPaciente('tabPacRealizadas', this)">
-        Realizadas (${realizadas.length})
-      </button>
-      <button type="button" class="pac-tab-btn" onclick="mudarAbaPaciente('tabPacCanceladas', this)">
-        Canceladas (${canceladas.length})
-      </button>
-      <button type="button" class="pac-tab-btn" onclick="mudarAbaPaciente('tabPacPerdidas', this)">
-        Perdidas (${perdidas.length})
-      </button>
-    </div>
+  const menuPacote = document.getElementById('menuAgendarPacote');
+  if (menuPacote) {
+    menuPacote.style.display = 'block';
+    const linkPacote = menuPacote.querySelector('a');
+    if (linkPacote) {
+      linkPacote.style.opacity = '1';
+      linkPacote.style.cursor = 'pointer';
+      linkPacote.removeAttribute('title');
+      linkPacote.onclick = function (event) {
+        event.preventDefault();
+        abrirTermosPacote();
+      };
+    }
+  }
 
-    <div id="tabPacPendentes" class="pac-tab-content" style="display: block;"></div>
-    <div id="tabPacPacotes" class="pac-tab-content" style="display: none;"></div>
-    <div id="tabPacRealizadas" class="pac-tab-content" style="display: none;"></div>
-    <div id="tabPacCanceladas" class="pac-tab-content" style="display: none;"></div>
-    <div id="tabPacPerdidas" class="pac-tab-content" style="display: none;"></div>
-  `;
+  const totalConsultasText = document.getElementById("totalConsultasText");
+  const proximaConsultaText = document.getElementById("proximaConsultaText");
 
-  const renderLista = (elementId, itens, msgVazio) => {
-    const el = document.getElementById(elementId);
-    if (!el) return;
+  if (totalConsultasText) {
+    const consultasValidas = minhasConsultas.filter(c => c.status_geral !== 'pendente_pagamento');
+    totalConsultasText.innerText = consultasValidas.length;
+  }
 
-    if (!itens.length) {
-      el.innerHTML = `<p class="vazio-msg">${msgVazio}</p>`;
-      return;
+  const agora = new Date();
+  let proximas = minhasConsultas.filter(c => {
+    const [ano, mes, dia] = c.data.split("-");
+    const [h, m] = c.hora.split(":");
+    const dataC = new Date(ano, mes - 1, dia, parseInt(h), parseInt(m));
+    return dataC >= agora && c.status_geral === 'agendada';
+  });
+
+  if (proximas.length > 0) {
+    proximas.sort((a, b) => new Date(a.data + "T" + a.hora) - new Date(b.data + "T" + b.hora));
+    const [ano, mes, dia] = proximas[0].data.split("-");
+    if (proximaConsultaText) proximaConsultaText.innerText = `${dia}/${mes}/${ano} às ${proximas[0].hora}`;
+  } else {
+    if (proximaConsultaText) proximaConsultaText.innerText = "Nenhuma agendada";
+  }
+
+  // 👇 NOVO: CALCULAR A NUMERAÇÃO DAS SESSÕES DO PACOTE 👇
+  let historicoPacotesIDs = [];
+  let contadorSessoes = {};
+  // Ordena do mais antigo pro mais novo para contar a sessão 1, 2, 3, 4 certinho
+  let consultasCrescente = [...minhasConsultas].sort((a, b) => new Date(a.data + "T" + a.hora).getTime() - new Date(b.data + "T" + b.hora).getTime());
+
+  consultasCrescente.forEach(c => {
+    if (c.is_pacote) {
+      let chavePacote = c.pacote_id || c.paciente_cpf;
+      if (!historicoPacotesIDs.includes(chavePacote)) historicoPacotesIDs.push(chavePacote);
+
+      if (!contadorSessoes[chavePacote]) contadorSessoes[chavePacote] = 0;
+      contadorSessoes[chavePacote]++;
+
+      let original = minhasConsultas.find(orig => orig.id === c.id);
+      if (original) {
+        original.sessaoNumeroCalculada = contadorSessoes[chavePacote];
+      }
+    }
+  });
+  // 👆 FIM DO CÁLCULO DO PACOTE 👆
+
+  // SEPARAÇÃO EM ABAS
+  let pendentes = minhasConsultas.filter(c => c.status_geral === 'agendada' && !c.is_pacote);
+  let pacotes = minhasConsultas.filter(c => c.status_geral === 'agendada' && c.is_pacote);
+  let realizadas = minhasConsultas.filter(c => c.status_geral === 'finalizada');
+  let canceladas = minhasConsultas.filter(c => c.status_geral === 'cancelada' || c.status_geral === 'cancelada_reembolso');
+  let perdidas = minhasConsultas.filter(c => c.status_geral === 'ausente');
+
+  const gerarCard = (consulta) => {
+    const [ano, mes, dia] = consulta.data.split("-");
+    const [h, m] = consulta.hora.split(":");
+    const dataConsulta = new Date(ano, mes - 1, dia, parseInt(h), parseInt(m));
+
+    let minFim = parseInt(m) + 50;
+    let hFim = parseInt(h);
+    if (minFim >= 60) { hFim += 1; minFim -= 60; }
+    const horaFimStr = `${hFim.toString().padStart(2, '0')}:${minFim.toString().padStart(2, '0')}`;
+
+    // 👇 NOVO: CRIA A TAG DO PACOTE SE A CONSULTA FOR DE PACOTE 👇
+    let avisoPacoteHTML = "";
+    if (consulta.is_pacote) {
+      const numSessao = consulta.sessaoNumeroCalculada || 1;
+      // Usando a mesma estrutura que funciona na tela do profissional
+      avisoPacoteHTML = `<div class="consulta-pacote-badge" style="padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: 700; margin-bottom: 8px; display: inline-block;">📦 Sessão ${numSessao} de 4 (Pacote)</div>`;
+    }
+    // 👆 FIM DA TAG DO PACOTE 👆
+
+    let classePassada = "";
+    let botoesRender = "";
+
+    const tempoConsulta = dataConsulta.getTime();
+    const dezMinAntes = tempoConsulta - (10 * 60 * 1000);
+    const tempoFim = tempoConsulta + (50 * 60 * 1000);
+    const tempo24hAntes = tempoConsulta - (24 * 60 * 60 * 1000);
+
+    let btnReagendar = "";
+    let num_reagendamentos = consulta.num_reagendamentos || 0;
+
+    if (agora.getTime() >= tempo24hAntes) {
+      btnReagendar = `<button style="flex: 1; margin: 0; background-color: #999; color: white; border: none; border-radius: 6px; cursor: not-allowed; font-weight: 600; font-size: 13px; padding: 10px 5px;" disabled>🔄 Reagendar (Bloqueado)</button>`;
+    } else if (num_reagendamentos >= 2) {
+      btnReagendar = `<button style="flex: 1; margin: 0; background-color: #d9534f; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 13px; padding: 10px 5px;" onclick="abrirModalReagendar( '${encodeURIComponent(consulta.profissional)}', '${encodeURIComponent(consulta.data)}', '${encodeURIComponent(consulta.hora)}')">🔄 Reagendar (Bloqueado)</button>`;
+    } else {
+      btnReagendar = `<button style="flex: 1; margin: 0; background-color: #0E5F73; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 13px; padding: 10px 5px;" onclick="abrirModalReagendar( '${encodeURIComponent(consulta.profissional)}', '${encodeURIComponent(consulta.data)}', '${encodeURIComponent(consulta.hora)}')">🔄 Reagendar</button>`;
     }
 
-    el.innerHTML = itens
-      .map((consulta) => {
-        if (typeof window.gerarCardPaciente === "function") {
-          return window.gerarCardPaciente(consulta);
+    let btnCancelar = "";
+    if (agora.getTime() >= tempo24hAntes) {
+      btnCancelar = `<button style="flex: 1; margin: 0; background-color: #999; color: white; border: none; border-radius: 6px; cursor: not-allowed; font-weight: 600; font-size: 13px; padding: 10px 5px;" disabled>❌ Cancelar (Bloqueado)</button>`;
+    } else {
+      btnCancelar = `<button class="btn-cancelar" style="flex: 1; margin: 0; font-size: 13px; padding: 10px 5px;" onclick="abrirModalCancelar('${consulta.id}', '${consulta.profissional}', '${consulta.data}', '${consulta.hora}', ${consulta.is_pacote}, ${consulta.sessaoNumeroCalculada || 0}, '${consulta.pacote_id || ''}')">❌ Cancelar</button>`;
+    }
+
+    let btnMeet = `<button class="btn-primary btn-disabled" style="flex: 1; margin: 0; font-size: 13px; padding: 10px 5px;" disabled title="O botão estará ativo 10 minutos antes do horário agendado.">Iniciar Consulta</button>`;
+
+    if (consulta.status_geral === 'finalizada') {
+      classePassada = "consulta-inativa consulta-finalizada";
+      botoesRender = `<p style="color: #2E7D32; font-weight: bold; margin-top: 10px; text-decoration: none !important;">✅ Atendido</p>`;
+    } else if (consulta.status_geral === 'ausente') {
+      classePassada = "consulta-inativa consulta-ausente";
+      botoesRender = `<p style="color: #d9534f; font-weight: bold; margin-top: 10px; text-decoration: none !important;">❌ Não compareceu</p>`;
+    }
+    // 👇 NOVO BLOCO ADICIONADO AQUI 👇
+    else if (consulta.status_geral === 'cancelada' || consulta.status_geral === 'cancelada_reembolso') {
+      classePassada = "consulta-inativa";
+      botoesRender = `<p style="color: #d9534f; font-weight: bold; margin-top: 10px; text-decoration: none !important;">🛑 Cancelada</p>`;
+    }
+    // 👆 FIM DO NOVO BLOCO 👆
+    else if (agora.getTime() >= tempoFim) {
+      classePassada = "consulta-inativa consulta-esgotada";
+      botoesRender = `<p style="color: #d9534f; font-weight: bold; margin-top: 10px; text-decoration: none !important;">Consulta Encerrada</p>`;
+    } else {
+      if (agora.getTime() >= dezMinAntes) {
+        if (consulta.status_paciente === 'na_sala') {
+          btnMeet = `<button class="btn-primary" style="flex: 1; margin: 0; background: #2E7D32; font-size: 13px; padding: 10px 5px;" onclick="window.open('${consulta.meet_link}', '_blank')">Retornar à Chamada</button>`;
+        } else {
+          btnMeet = `<button class="btn-primary" style="flex: 1; margin: 0; font-size: 13px; padding: 10px 5px;" onclick="entrarNaChamada('${consulta.profissional}', '${consulta.data}', '${consulta.hora}')">Iniciar Consulta</button>`;
         }
+      }
+      botoesRender = `<div style="display: flex; gap: 8px; margin-top: 15px; width: 100%;">${btnReagendar}${btnCancelar}${btnMeet}</div>`;
+    }
 
-        const badgeStatus = {
-          agendada: "Agendada",
-          finalizada: "Realizada",
-          realizada: "Realizada",
-          cancelada: "Cancelada",
-          ausente: "Consulta Perdida",
-          perdida: "Consulta Perdida",
-        }[consulta._statusEfetivo] || consulta._statusEfetivo;
-
-        return `
-          <div class="card-consulta status-${consulta._statusEfetivo}">
-            <p><strong>Data:</strong> ${consulta.data_consulta || "-"} às ${(consulta.horario_consulta || "").slice(0, 5)}</p>
-            <p><strong>Status:</strong> ${badgeStatus}</p>
-          </div>
-        `;
-      })
-      .join("");
+    // 👇 AQUI FOI ADICIONADO O avisoPacoteHTML DENTRO DO CARD 👇
+    return `
+      <div class="consulta-card ${classePassada}">
+          ${avisoPacoteHTML}
+          <h3>${escaparHTML(consulta.profissional)}</h3>
+          <p>📅 <strong>Data:</strong> ${dia}/${mes}/${ano}</p>
+          <p>⏰ <strong>Horário:</strong> ${consulta.hora} às ${horaFimStr}</p>
+          ${botoesRender}
+      </div>
+    `;
   };
 
-  renderLista("tabPacPendentes", pendentes, "Nenhuma consulta pendente.");
-  renderLista("tabPacPacotes", pacotes, "Nenhum pacote pendente.");
-  renderLista("tabPacRealizadas", realizadas, "Nenhuma consulta realizada.");
-  renderLista("tabPacCanceladas", canceladas, "Nenhuma consulta cancelada.");
-  renderLista("tabPacPerdidas", perdidas, "Nenhuma consulta perdida.");
+  const renderAba = (lista) => {
+    if (lista.length === 0) return `<p style="grid-column: 1 / -1; color: #777; text-align: center; padding: 20px;">Nenhuma consulta nesta categoria.</p>`;
+    let html = '<div class="consultas-grid" style="grid-column: 1 / -1;">';
+    lista.forEach(c => { html += gerarCard(c); });
+    html += '</div>';
+    return html;
+  };
+
+  const menuAbas = `
+    <div style="grid-column: 1 / -1; display: flex; overflow-x: auto; gap: 15px; border-bottom: 2px solid #ddd; padding-bottom: 0px; margin-bottom: 25px; scrollbar-width: thin;">
+        <button id="btn-tabPacPendentes" class="btn-aba-pac" onclick="mudarAbaConsultasPac('tabPacPendentes')" style="background: none; border: none; padding: 10px 5px; font-size: 14px; cursor: pointer; white-space: nowrap; border-bottom: 3px solid #0F766E; color: #0F766E; font-weight: bold;">📅 Individuais Pendentes</button>
+        <button id="btn-tabPacPacotes" class="btn-aba-pac" onclick="mudarAbaConsultasPac('tabPacPacotes')" style="background: none; border: none; padding: 10px 5px; font-size: 14px; cursor: pointer; white-space: nowrap; color: #777;">📦 Pacotes Pendentes</button>
+        <button id="btn-tabPacRealizadas" class="btn-aba-pac" onclick="mudarAbaConsultasPac('tabPacRealizadas')" style="background: none; border: none; padding: 10px 5px; font-size: 14px; cursor: pointer; white-space: nowrap; color: #777;">✅ Realizadas</button>
+        <button id="btn-tabPacCanceladas" class="btn-aba-pac" onclick="mudarAbaConsultasPac('tabPacCanceladas')" style="background: none; border: none; padding: 10px 5px; font-size: 14px; cursor: pointer; white-space: nowrap; color: #777;">❌ Canceladas</button>
+        <button id="btn-tabPacPerdidas" class="btn-aba-pac" onclick="mudarAbaConsultasPac('tabPacPerdidas')" style="background: none; border: none; padding: 10px 5px; font-size: 14px; cursor: pointer; white-space: nowrap; color: #777;">⚠️ Perdidas</button>
+    </div>
+  `;
+
+  mural.innerHTML = menuAbas + `
+    <div id="tabPacPendentes" class="tab-content-pac" style="display: block; grid-column: 1 / -1;">${renderAba(pendentes)}</div>
+    <div id="tabPacPacotes" class="tab-content-pac" style="display: none; grid-column: 1 / -1;">${renderAba(pacotes)}</div>
+    <div id="tabPacRealizadas" class="tab-content-pac" style="display: none; grid-column: 1 / -1;">${renderAba(realizadas)}</div>
+    <div id="tabPacCanceladas" class="tab-content-pac" style="display: none; grid-column: 1 / -1;">${renderAba(canceladas)}</div>
+    <div id="tabPacPerdidas" class="tab-content-pac" style="display: none; grid-column: 1 / -1;">${renderAba(perdidas)}</div>
+  `;
+
+  window.mudarAbaConsultasPac = function (abaId) {
+    document.querySelectorAll(".tab-content-pac").forEach(tab => tab.style.display = "none");
+    document.querySelectorAll(".btn-aba-pac").forEach(btn => {
+      btn.style.borderBottom = "none";
+      btn.style.color = "#777";
+      btn.style.fontWeight = "normal";
+    });
+
+    const aba = document.getElementById(abaId);
+    if (aba) aba.style.display = "block";
+
+    const botao = document.getElementById("btn-" + abaId);
+    if (botao) {
+      botao.style.borderBottom = "3px solid #0F766E";
+      botao.style.color = "#0F766E";
+      botao.style.fontWeight = "bold";
+    }
+  };
 };
 
 window.carregarMinhasConsultas = async function () {
-  if (typeof window.buscarConsultasPaciente === "function") {
-    const dados = await window.buscarConsultasPaciente();
-    window.minhasConsultas = Array.isArray(dados) ? dados : [];
-  }
-  await window.atualizarDashboardPaciente(window.minhasConsultas);
+  await window.atualizarDashboardPaciente();
 };
 
 /* =====================================================
@@ -633,7 +710,6 @@ document.addEventListener("DOMContentLoaded", async function () {
 
       if (window.atualizarDashboardPaciente) window.atualizarDashboardPaciente();
       if (window.atualizarContadorPacote) window.atualizarContadorPacote();
-      if (window.carregarMinhasConsultas) window.carregarMinhasConsultas();
     } else {
       if (authSection) authSection.style.display = "block"; // 👈 Mude de "flex" para "block"
       if (dashboardSection) dashboardSection.classList.add("hidden");
