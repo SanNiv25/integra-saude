@@ -3681,35 +3681,66 @@ window.enviarDocumentoAssinado = async function () {
   reader.readAsDataURL(file);
 };
 
-function selecionarArquivoPDF(input) {
-  if (!input.files || !input.files[0]) return;
-  const arquivo = input.files[0];
+window.selecionarArquivoPDF = function (input) {
+  const fileInput = input && input.files ? input : document.getElementById("uploadPdfEnvio");
+  const nomeArquivoEl =
+    document.getElementById("nome-arquivo-envio") ||
+    document.getElementById("nomeArquivoPDF");
+  const btnEnviar =
+    document.getElementById("btnEnviarPaciente") ||
+    document.getElementById("btnEnviarDocumento");
 
-  if (arquivo.type !== "application/pdf") {
-    alert("Por favor, envie apenas arquivos em formato PDF.");
-    input.value = "";
+  if (!fileInput || !fileInput.files || !fileInput.files[0]) {
+    if (nomeArquivoEl) nomeArquivoEl.innerText = "Nenhum arquivo selecionado";
+    if (btnEnviar) {
+      btnEnviar.disabled = true;
+      btnEnviar.style.opacity = "0.6";
+    }
     return;
   }
 
-  enviarArquivoProntuario(arquivo);
-}
+  const arquivo = fileInput.files[0];
+  const ehPdf =
+    arquivo.type === "application/pdf" ||
+    arquivo.name.toLowerCase().endsWith(".pdf");
 
-function soltarArquivoPDF(event) {
+  if (!ehPdf) {
+    alert("Por favor, envie apenas arquivos em formato PDF.");
+    fileInput.value = "";
+    if (nomeArquivoEl) nomeArquivoEl.innerText = "Nenhum arquivo selecionado";
+    if (btnEnviar) {
+      btnEnviar.disabled = true;
+      btnEnviar.style.opacity = "0.6";
+    }
+    return;
+  }
+
+  if (nomeArquivoEl) {
+    nomeArquivoEl.innerText = `📄 ${arquivo.name}`;
+  }
+
+  if (btnEnviar) {
+    btnEnviar.disabled = false;
+    btnEnviar.style.opacity = "1";
+  }
+};
+
+window.soltarArquivoPDF = function (event) {
   event.preventDefault();
   const dropzone = event.currentTarget;
-  dropzone.style.background = "#f0f7f7";
+  if (dropzone) dropzone.style.background = "#f0f7f7";
 
   const files = event.dataTransfer && event.dataTransfer.files;
   if (!files || !files[0]) return;
 
-  const arquivo = files[0];
-  if (arquivo.type !== "application/pdf") {
-    alert("Por favor, solte apenas arquivos em formato PDF.");
-    return;
+  const fileInput = document.getElementById("uploadPdfEnvio");
+  if (fileInput) {
+    const dt = new DataTransfer();
+    dt.items.add(files[0]);
+    fileInput.files = dt.files;
+    window.selecionarArquivoPDF(fileInput);
   }
-
-  enviarArquivoProntuario(arquivo);
-}
+};
 
 /* =====================================================
    📁 SISTEMA DE EXAMES (CLOUDINARY + SUPABASE)
