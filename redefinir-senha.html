@@ -195,6 +195,14 @@
             }
         }
 
+        window.addEventListener("load", async () => {
+            const { data: { session } } = await window.supabaseClient.auth.getSession();
+            if (!session) {
+                alert("Link inválido ou expirado. Solicite uma nova redefinição de senha.");
+                window.location.href = "index.html";
+            }
+        });
+
         // 2. Intercepta o envio do formulário e salva a nova senha no Supabase
         document.getElementById("formRedefinir").addEventListener("submit", async function (e) {
             e.preventDefault();

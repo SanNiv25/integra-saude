@@ -961,7 +961,7 @@ document.addEventListener("DOMContentLoaded", async function () {
 
         // 2. Dispara e-mail de redefinição de senha seguro pelo Supabase
         const { error } = await supabaseClient.auth.resetPasswordForEmail(paciente.email, {
-          redirectTo: window.location.origin + '/redefinir-senha.html', // (Você precisará criar essa página se ainda não tiver)
+          redirectTo: 'https://www.portalintegrasaude.com.br/redefinir-senha.html', // (Você precisará criar essa página se ainda não tiver)
         });
 
         if (error) {
@@ -3238,7 +3238,7 @@ window.enviarEmailProntuario = async function (tipo, texto, profLogado, document
 
     // Se o PDF for gerado em testes no computador local, força a URL oficial da internet
     if (!baseUrl.startsWith("http") || baseUrl.includes("localhost") || baseUrl === "null") {
-      baseUrl = "https://integra-saude.moreirasantosv15.workers.dev";
+      baseUrl = "https://portalintegrasaude.com.br";
     }
 
     const linkValidacao = baseUrl + "/validar.html?id=" + documentoId;
