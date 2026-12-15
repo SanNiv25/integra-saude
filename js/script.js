@@ -2820,10 +2820,10 @@ window.carregarMensagensAdmin = async function () {
         <a href="${linkWhats}" target="_blank" rel="noopener noreferrer" style="background: #25D366; color: white; padding: 10px 15px; border-radius: 6px; text-decoration: none; font-weight: bold; display: inline-flex; align-items: center; gap: 5px;">
           📱 Responder no WhatsApp
         </a>
-        <button type="button" onclick="abrirModalRespostaEmail(${JSON.stringify(String(msg.id))})" style="background: #0F766E; color: white; padding: 10px 15px; border-radius: 6px; border: none; cursor: pointer; font-weight: bold; display: inline-flex; align-items: center; gap: 5px; margin-left: 10px;">
+        <button type="button" onclick="abrirModalRespostaEmail('${String(msg.id).replace(/[^\w-]/g, '')}')" style="background: #0F766E; color: white; padding: 10px 15px; border-radius: 6px; border: none; cursor: pointer; font-weight: bold; display: inline-flex; align-items: center; gap: 5px; margin-left: 10px;">
   ✉️ Responder por E-mail
 </button>
-        <button type="button" onclick="encerrarConversaAdmin(${JSON.stringify(msg.id)})" style="background: #888; color: white; padding: 10px 15px; border-radius: 6px; border: none; cursor: pointer; font-weight: bold; margin-left: 10px; display: inline-flex; align-items: center; gap: 5px;">
+        <button type="button" onclick="encerrarConversaAdmin('${String(msg.id).replace(/[^\w-]/g, '')}')" style="background: #888; color: white; padding: 10px 15px; border-radius: 6px; border: none; cursor: pointer; font-weight: bold; margin-left: 10px; display: inline-flex; align-items: center; gap: 5px;">
           🔒 Encerrar Conversa
         </button>
       `;
@@ -2903,15 +2903,17 @@ window.abrirModalRespostaEmail = function (idMensagem) {
     return;
   }
 
-  const EMAIL_DO_SITE = "contato@portalintegrasaude.com.br";
+  // Se quiser forçar uma conta Google específica, coloque aqui o seu Gmail pessoal
+  // (ex.: "seuemail@gmail.com"). Deixe vazio para usar a conta que já estiver logada.
+  const GMAIL_PESSOAL = "";
   const assunto = "Retorno ao seu contato - Integra Saúde";
   let corpo = gerarMensagemAutomaticaContato(msg);
 
-  // Monta o link de "novo e-mail" do Gmail, já na conta do site.
-  // authuser=<e-mail> faz o Gmail abrir na conta contato@... (ou pedir login nela).
+  // Monta o link de "novo e-mail" do Gmail (o contato@ é enviado pelo Gmail via "Enviar como").
   const montarUrl = (texto) =>
-    "https://mail.google.com/mail/?authuser=" + encodeURIComponent(EMAIL_DO_SITE) +
-    "&view=cm&fs=1" +
+    "https://mail.google.com/mail/?" +
+    (GMAIL_PESSOAL ? "authuser=" + encodeURIComponent(GMAIL_PESSOAL) + "&" : "") +
+    "view=cm&fs=1" +
     "&to=" + encodeURIComponent(emailDestino) +
     "&su=" + encodeURIComponent(assunto) +
     "&body=" + encodeURIComponent(texto);
