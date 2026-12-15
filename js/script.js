@@ -2897,114 +2897,38 @@ window.abrirModalRespostaEmail = function (idMensagem) {
     return;
   }
 
-  if (!msg.email || !String(msg.email).trim()) {
+  const emailDestino = String(msg.email || "").trim();
+  if (!emailDestino) {
     alert("Esta mensagem não possui e-mail cadastrado.");
     return;
   }
 
-  let modal = document.getElementById("modalResponderEmailAdmin");
-  if (!modal) {
-    modal = document.createElement("div");
-    modal.id = "modalResponderEmailAdmin";
-    modal.style.cssText = `
-      position: fixed; inset: 0; background: rgba(0,0,0,0.6);
-      display: none; align-items: center; justify-content: center;
-      z-index: 99999; padding: 15px;
-    `;
-    modal.innerHTML = `
-      <div style="background: #fff; width: 100%; max-width: 580px; border-radius: 10px; padding: 24px; box-shadow: 0 12px 32px rgba(0,0,0,0.28); text-align: left; font-family: 'Montserrat', sans-serif;">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-          <h3 style="margin: 0; color: #0F4C5C; font-size: 18px;">✉️ Responder por E-mail</h3>
-          <button type="button" onclick="fecharModalRespostaEmail()" style="background: none; border: none; font-size: 20px; color: #64748b; cursor: pointer;">✖</button>
-        </div>
+  const EMAIL_DO_SITE = "contato@portalintegrasaude.com.br";
+  const assunto = "Retorno ao seu contato - Integra Saúde";
+  let corpo = gerarMensagemAutomaticaContato(msg);
 
-        <p id="infoDestinoEmailAdmin" style="margin: 0 0 14px 0; font-size: 13px; color: #475569; line-height: 1.5; background: #f8fafc; padding: 10px 12px; border-radius: 6px; border: 1px solid #e2e8f0;"></p>
+  // Monta o link de "novo e-mail" do Gmail, já na conta do site.
+  // authuser=<e-mail> faz o Gmail abrir na conta contato@... (ou pedir login nela).
+  const montarUrl = (texto) =>
+    "https://mail.google.com/mail/?authuser=" + encodeURIComponent(EMAIL_DO_SITE) +
+    "&view=cm&fs=1" +
+    "&to=" + encodeURIComponent(emailDestino) +
+    "&su=" + encodeURIComponent(assunto) +
+    "&body=" + encodeURIComponent(texto);
 
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-          <label for="assuntoEmailAdmin" style="font-size: 13px; font-weight: bold; color: #334155;">Assunto</label>
-          <button type="button" id="btnRestaurarMsgPadrao" style="background: none; border: none; color: #0F766E; font-size: 12px; font-weight: bold; cursor: pointer; text-decoration: underline;">
-            ↺ Restaurar mensagem automática
-          </button>
-        </div>
-        <input id="assuntoEmailAdmin" type="text" style="width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; margin-bottom: 12px; box-sizing: border-box; font-family: inherit;">
+  let url = montarUrl(corpo);
 
-        <label for="corpoEmailAdmin" style="display: block; font-size: 13px; font-weight: bold; margin-bottom: 4px; color: #334155;">Mensagem (editável)</label>
-        <textarea id="corpoEmailAdmin" rows="9" style="width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; margin-bottom: 16px; box-sizing: border-box; font-family: inherit; font-size: 13px; line-height: 1.5;"></textarea>
-
-        <div style="display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap;">
-          <button type="button" onclick="fecharModalRespostaEmail()" style="padding: 10px 16px; border: none; border-radius: 6px; background: #e2e8f0; color: #334155; font-weight: bold; cursor: pointer;">
-            Cancelar
-          </button>
-          <button type="button" id="btnConfirmarEnvioEmailAdmin" style="padding: 10px 18px; border: none; border-radius: 6px; background: #0F766E; color: #fff; font-weight: bold; cursor: pointer;">
-            📤 Enviar
-          </button>
-        </div>
-      </div>
-    `;
-    document.body.appendChild(modal);
+  // Links muito longos podem ser cortados pelo navegador: se passar do limite,
+  // remove o trecho citado da mensagem original e mantém só o texto de resposta.
+  if (url.length > 1900) {
+    corpo = corpo.split("------------------------------")[0].trim();
+    url = montarUrl(corpo);
   }
 
-  const assuntoPadrao = "Retorno ao seu contato - Integra Saúde";
-  const corpoPadrao = gerarMensagemAutomaticaContato(msg);
-
-  document.getElementById("infoDestinoEmailAdmin").innerHTML =
-    `<strong>Remetente:</strong> contato@portalintegrasaude.com.br (Hostinger)<br>` +
-    `<strong>Para:</strong> ${escaparHTML(msg.nome || "Contato")} &lt;${escaparHTML(msg.email)}&gt;`;
-
-  const inputAssunto = document.getElementById("assuntoEmailAdmin");
-  const inputCorpo = document.getElementById("corpoEmailAdmin");
-  inputAssunto.value = assuntoPadrao;
-  inputCorpo.value = corpoPadrao;
-
-  const btnRestaurar = document.getElementById("btnRestaurarMsgPadrao");
-  btnRestaurar.onclick = function () {
-    inputAssunto.value = assuntoPadrao;
-    inputCorpo.value = gerarMensagemAutomaticaContato(msg);
-  };
-
-  const btnEnviar = document.getElementById("btnConfirmarEnvioEmailAdmin");
-  btnEnviar.disabled = false;
-  btnEnviar.innerText = "📤 Enviar";
-
-  btnEnviar.onclick = async function () {
-    const assunto = inputAssunto.value.trim();
-    const mensagem = inputCorpo.value.trim();
-
-    if (!assunto || !mensagem) {
-      alert("Preencha o assunto e a mensagem antes de enviar.");
-      return;
-    }
-
-    btnEnviar.disabled = true;
-    btnEnviar.innerText = "⏳ Enviando...";
-
-    try {
-      const { data, error } = await supabaseClient.functions.invoke("responder-contato", {
-        body: {
-          idMensagem: msg.id,
-          para: String(msg.email).trim(),
-          nomeDestino: msg.nome || "",
-          assunto,
-          mensagem
-        }
-      });
-
-      if (error || (data && data.error)) {
-        throw new Error((data && data.error) || (error && error.message) || "Falha ao enviar e-mail.");
-      }
-
-      alert("✅ E-mail enviado com sucesso por contato@portalintegrasaude.com.br!");
-      window.fecharModalRespostaEmail();
-    } catch (err) {
-      console.error("Erro ao enviar e-mail:", err);
-      alert("❌ Erro ao enviar e-mail: " + err.message);
-    } finally {
-      btnEnviar.disabled = false;
-      btnEnviar.innerText = "📤 Enviar";
-    }
-  };
-
-  modal.style.display = "flex";
+  const aba = window.open(url, "_blank", "noopener,noreferrer");
+  if (!aba) {
+    alert("O navegador bloqueou a nova aba. Libere pop-ups para este site e clique novamente.");
+  }
 };
 
 window.fecharModalRespostaEmail = function () {
