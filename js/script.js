@@ -3549,7 +3549,6 @@ window.enviarDocumentoAssinado = async function () {
     return;
   }
 
-  // 🛠️ CORREÇÃO AQUI: Pegamos o arquivo específico na posição 0 da FileList
   const file = fileInput.files[0];
 
   btn.innerHTML = "⏳ Enviando e-mail... Aguarde.";
@@ -3559,26 +3558,29 @@ window.enviarDocumentoAssinado = async function () {
 
   reader.onload = async function () {
     try {
-      // Opcional: garantimos pegar apenas a string Base64 após a vírgula
-      const base64data = reader.result.split(',')[1] || reader.result;
+      const base64data = String(reader.result).split(',')[1] || String(reader.result);
 
-      const pacoteDeDados = {
-        token: "INT_94xAqP7z_2026_PRIVATE",
-        origin: window.location.origin,
-        pdfBase64: base64data,
-        email: paciente.email,
-        nome: paciente.nome || "Paciente",
-        nomeArquivo: file.name
-      };
+      const { data: resultado, error } = await supabaseClient.functions.invoke(
+        'enviar-documento-paciente',
+        {
+          body: {
+            token: "INT_94xAqP7z_2026_PRIVATE",
+            origin: window.location.origin,
+            pdfBase64: base64data,
+            email: paciente.email.trim(),
+            nome: paciente.nome || "Paciente",
+            nomeArquivo: file.name
+          }
+        }
+      );
 
-      const response = await fetch(URL_GOOGLE_SCRIPT, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify(pacoteDeDados),
-      });
+      if (error) {
+        throw new Error(error.message || "Falha ao chamar a função no Supabase.");
+      }
 
-      const resultado = await response.json();
-      if (resultado.status === "erro") throw new Error("O Google Script recusou o envio. Motivo: " + resultado.mensagem);
+      if (!resultado || resultado.status === "erro") {
+        throw new Error((resultado && resultado.mensagem) || "O servidor recusou o envio.");
+      }
 
       alert(`✅ ENVIADO COM SUCESSO!\n\nO documento foi enviado para o(a) paciente: ${paciente.nome || "Paciente"}`);
 
@@ -3587,7 +3589,6 @@ window.enviarDocumentoAssinado = async function () {
       btn.innerHTML = "🚀 Enviar Diretamente ao Paciente";
       btn.disabled = true;
       btn.style.opacity = "0.6";
-
     } catch (error) {
       console.error("Erro no envio:", error);
       alert("❌ FALHA AO ENVIAR: " + error.message);
