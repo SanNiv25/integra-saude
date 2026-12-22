@@ -3363,22 +3363,30 @@ window.enviarEmailProntuario = async function (tipo, texto, profLogado, document
 
     linhaAtual += 12;
 
-    // BLOCO 2: CORPO DO DOCUMENTO COM TÍTULO DINÂMICO
+    // BLOCO 2: TÍTULO E CORPO DO DOCUMENTO
+    let tituloDocumento = "DOCUMENTO";
+    let textoConteudo = texto.trim();
 
-    // Captura a PRIMEIRA LINHA digitada pelo profissional para ser o Título
-    let linhasDoTexto = texto.split('\n');
-    let tituloDinamico = (linhasDoTexto.length > 0 && linhasDoTexto[0].trim() !== '') ? linhasDoTexto[0].trim().toUpperCase() : 'DOCUMENTO';
+    if (tipo === 'evolucao') {
+      // Apenas Evolução Clínica usa a 1ª linha como título e a remove do corpo
+      const linhasDoTexto = texto.split('\n');
+      const primeiraLinha = linhasDoTexto[0] ? linhasDoTexto[0].trim() : "";
 
-    // Remove a primeira linha para não repeti-la no corpo do texto
-    if (linhasDoTexto.length > 0 && linhasDoTexto[0].trim() !== '') {
-      linhasDoTexto.shift();
+      if (primeiraLinha !== "") {
+        tituloDocumento = primeiraLinha.toUpperCase();
+        linhasDoTexto.shift();
+        textoConteudo = linhasDoTexto.join('\n').trim();
+      } else {
+        tituloDocumento = "EVOLUÇÃO CLÍNICA";
+      }
+    } else {
+      // Prescrição / Solicitação mantém título fixo e preserva todo o texto digitado
+      tituloDocumento = "PRESCRIÇÃO / SOLICITAÇÃO";
     }
 
-    let textoConteudo = linhasDoTexto.join('\n').trim();
     if (!textoConteudo) textoConteudo = "Nenhuma observação adicional.";
 
-    // Desenha a primeira linha capturada com o formato do título principal
-    linhaAtual = desenharTituloSublinhado(tituloDinamico, linhaAtual);
+    linhaAtual = desenharTituloSublinhado(tituloDocumento, linhaAtual);
 
     doc.setFont("helvetica", "normal");
     const linhasQuebradas = doc.splitTextToSize(textoConteudo, larguraUtil);
