@@ -2741,36 +2741,47 @@ window.removerProfissional = async function (registro) {
 
 window.abaMensagensAdmin = window.abaMensagensAdmin || "ativas";
 
+const ABAS_MENSAGENS_ADMIN = {
+  ativas: "btnAbaConversasAtivas",
+  respondidas: "btnAbaConversasRespondidas",
+  encerradas: "btnAbaConversasEncerradas"
+};
+
 window.mudarSubAbaContatos = function (novaAba) {
-  window.abaMensagensAdmin = novaAba === "encerradas" ? "encerradas" : "ativas";
+  window.abaMensagensAdmin = ABAS_MENSAGENS_ADMIN[novaAba] ? novaAba : "ativas";
 
-  const btnAtivas = document.getElementById("btnAbaConversasAtivas");
-  const btnEncerradas = document.getElementById("btnAbaConversasEncerradas");
-
-  if (btnAtivas && btnEncerradas) {
-    if (window.abaMensagensAdmin === "ativas") {
-      btnAtivas.style.backgroundColor = "#0F766E";
-      btnAtivas.style.color = "white";
-      btnEncerradas.style.backgroundColor = "#e2e8f0";
-      btnEncerradas.style.color = "#334155";
-    } else {
-      btnEncerradas.style.backgroundColor = "#0F766E";
-      btnEncerradas.style.color = "white";
-      btnAtivas.style.backgroundColor = "#e2e8f0";
-      btnAtivas.style.color = "#334155";
-    }
-  }
+  Object.entries(ABAS_MENSAGENS_ADMIN).forEach(([aba, idBotao]) => {
+    const btn = document.getElementById(idBotao);
+    if (!btn) return;
+    const ativo = aba === window.abaMensagensAdmin;
+    btn.style.backgroundColor = ativo ? "#0F766E" : "#e2e8f0";
+    btn.style.color = ativo ? "white" : "#334155";
+  });
 
   window.carregarMensagensAdmin();
 };
 
 window.mudarAbaMensagens = function (novaAba) {
-  window.mudarSubAbaContatos(novaAba === "encerrado" ? "encerradas" : "ativas");
+  window.mudarSubAbaContatos(novaAba === "encerrado" ? "encerradas" : novaAba);
 };
 
 window.renderizarAdminContatos = async function () {
   window.mudarSubAbaContatos(window.abaMensagensAdmin || "ativas");
 };
+
+// Rótulo mostrado nas conversas respondidas
+function rotuloCanalResposta(msg) {
+  const canal = String(msg.canal_resposta || "").toLowerCase();
+  if (!canal) return "";
+  const quando = msg.respondida_em
+    ? " em " + new Date(msg.respondida_em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })
+    : "";
+  const ehZap = canal === "whatsapp";
+  const texto = ehZap ? "📱 Respondida por WhatsApp" : "✉️ Respondida por E-mail";
+  const cor = ehZap ? "#128C7E" : "#0F766E";
+  const fundo = ehZap ? "#e7f8ef" : "#e6f4f1";
+  return `<span style="display: inline-block; margin-top: 6px; font-size: 12px; font-weight: bold; color: ${cor}; background: ${fundo}; padding: 4px 10px; border-radius: 999px;">${texto}${escaparHTML(quando)}</span>`;
+}
 
 window.carregarMensagensAdmin = async function () {
   const container = document.getElementById("listaContatosAdmin");
@@ -2790,55 +2801,72 @@ window.carregarMensagensAdmin = async function () {
   }
 
   const todas = mensagens || [];
-  const ativas = todas.filter(msg => !Boolean(msg.encerrada));
-  const encerradas = todas.filter(msg => Boolean(msg.encerrada));
+  const estaEncerrada = (m) => Boolean(m.encerrada);
+  const estaRespondida = (m) => !estaEncerrada(m) && Boolean(m.respondida_em || m.canal_resposta);
+
+  const grupos = {
+    ativas: todas.filter(m => !estaEncerrada(m) && !estaRespondida(m)),
+    respondidas: todas.filter(estaRespondida),
+    encerradas: todas.filter(estaEncerrada)
+  };
 
   const elAtivas = document.getElementById("countConversasAtivas");
+  const elRespondidas = document.getElementById("countConversasRespondidas");
   const elEncerradas = document.getElementById("countConversasEncerradas");
-  if (elAtivas) elAtivas.innerText = ativas.length;
-  if (elEncerradas) elEncerradas.innerText = encerradas.length;
+  if (elAtivas) elAtivas.innerText = grupos.ativas.length;
+  if (elRespondidas) elRespondidas.innerText = grupos.respondidas.length;
+  if (elEncerradas) elEncerradas.innerText = grupos.encerradas.length;
 
-  const querEncerradas = window.abaMensagensAdmin === "encerradas";
-  const filtradas = querEncerradas ? encerradas : ativas;
+  const abaAtual = ABAS_MENSAGENS_ADMIN[window.abaMensagensAdmin] ? window.abaMensagensAdmin : "ativas";
+  const filtradas = grupos[abaAtual];
 
   if (filtradas.length === 0) {
-    container.innerHTML = `<p style="color: #666; padding: 20px;">Nenhuma conversa ${querEncerradas ? "encerrada" : "ativa"} no momento.</p>`;
+    const nomes = { ativas: "ativa", respondidas: "respondida", encerradas: "encerrada" };
+    container.innerHTML = `<p style="color: #666; padding: 20px;">Nenhuma conversa ${nomes[abaAtual]} no momento.</p>`;
     return;
   }
+
+  const corBorda = { ativas: "#3498db", respondidas: "#0F766E", encerradas: "#999" }[abaAtual];
 
   window.mensagensContatoAdmin = {};
   let html = "";
   filtradas.forEach(msg => {
     window.mensagensContatoAdmin[String(msg.id)] = msg;
+    const idSeguro = String(msg.id).replace(/[^\w-]/g, "");
     const data = new Date(msg.created_at).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" });
     const telefoneLimpo = (msg.telefone || "").replace(/\D/g, "");
     const linkWhats = `https://wa.me/55${telefoneLimpo}?text=Ol%C3%A1%20${encodeURIComponent(msg.nome || "")}!%20Aqui%20%C3%A9%20da%20equipe%20Integra%20Sa%C3%BAde.`;
 
     let botoesAcao = "";
-    if (!querEncerradas) {
+    let rotulo = "";
+
+    if (abaAtual !== "encerradas") {
+      if (abaAtual === "respondidas") rotulo = rotuloCanalResposta(msg);
       botoesAcao = `
-        <a href="${linkWhats}" target="_blank" rel="noopener noreferrer" style="background: #25D366; color: white; padding: 10px 15px; border-radius: 6px; text-decoration: none; font-weight: bold; display: inline-flex; align-items: center; gap: 5px;">
+        <a href="${linkWhats}" target="_blank" rel="noopener noreferrer" onclick="marcarMensagemRespondida('${idSeguro}', 'whatsapp')" style="background: #25D366; color: white; padding: 10px 15px; border-radius: 6px; text-decoration: none; font-weight: bold; display: inline-flex; align-items: center; gap: 5px;">
           📱 Responder no WhatsApp
         </a>
-        <button type="button" onclick="abrirModalRespostaEmail('${String(msg.id).replace(/[^\w-]/g, '')}')" style="background: #0F766E; color: white; padding: 10px 15px; border-radius: 6px; border: none; cursor: pointer; font-weight: bold; display: inline-flex; align-items: center; gap: 5px; margin-left: 10px;">
-  ✉️ Responder por E-mail
-</button>
-        <button type="button" onclick="encerrarConversaAdmin('${String(msg.id).replace(/[^\w-]/g, '')}')" style="background: #888; color: white; padding: 10px 15px; border-radius: 6px; border: none; cursor: pointer; font-weight: bold; margin-left: 10px; display: inline-flex; align-items: center; gap: 5px;">
+        <button type="button" onclick="abrirModalRespostaEmail('${idSeguro}')" style="background: #0F766E; color: white; padding: 10px 15px; border-radius: 6px; border: none; cursor: pointer; font-weight: bold; display: inline-flex; align-items: center; gap: 5px; margin-left: 10px;">
+          ✉️ Responder por E-mail
+        </button>
+        <button type="button" onclick="encerrarConversaAdmin('${idSeguro}')" style="background: #888; color: white; padding: 10px 15px; border-radius: 6px; border: none; cursor: pointer; font-weight: bold; margin-left: 10px; display: inline-flex; align-items: center; gap: 5px;">
           🔒 Encerrar Conversa
         </button>
       `;
     } else {
+      rotulo = rotuloCanalResposta(msg);
       botoesAcao = `
         <span style="color: #d9534f; font-weight: bold; display: inline-flex; align-items: center; gap: 5px;">🔒 Conversa Encerrada</span>
       `;
     }
 
     html += `
-      <div style="background: white; padding: 20px; border-radius: 8px; border-left: 5px solid ${!querEncerradas ? "#3498db" : "#999"}; box-shadow: 0 2px 5px rgba(0,0,0,0.05); margin-bottom: 15px;">
+      <div style="background: white; padding: 20px; border-radius: 8px; border-left: 5px solid ${corBorda}; box-shadow: 0 2px 5px rgba(0,0,0,0.05); margin-bottom: 15px;">
         <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 10px;">
           <div>
             <h3 style="margin: 0; color: #0F4C5C; font-size: 18px;">${escaparHTML(msg.nome)}</h3>
             <p style="margin: 5px 0; font-size: 13px; color: #666;">📞 ${escaparHTML(msg.telefone)} | ✉️ ${escaparHTML(msg.email)}</p>
+            ${rotulo}
           </div>
           <span style="font-size: 12px; color: #888; background: #f0f0f0; padding: 4px 8px; border-radius: 4px;">${data}</span>
         </div>
@@ -2855,6 +2883,23 @@ window.carregarMensagensAdmin = async function () {
   });
 
   container.innerHTML = html;
+};
+
+// Registra no banco (função SQL atualizar_mensagem_contato) que a conversa foi respondida
+window.marcarMensagemRespondida = async function (id, canal) {
+  const { data, error } = await supabaseClient.rpc("atualizar_mensagem_contato", {
+    p_id: String(id),
+    p_acao: "respondida",
+    p_canal: canal
+  });
+
+  if (error || data !== true) {
+    console.error("Não foi possível registrar a resposta:", error || "mensagem não encontrada");
+    alert("A conversa abriu normalmente, mas não consegui movê-la para 'Respondidas'. Verifique se o SQL do Supabase foi executado.");
+    return;
+  }
+
+  await window.carregarMensagensAdmin();
 };
 
 /* =====================================================
@@ -2927,10 +2972,14 @@ window.abrirModalRespostaEmail = function (idMensagem) {
     url = montarUrl(corpo);
   }
 
-  const aba = window.open(url, "_blank", "noopener,noreferrer");
+  const aba = window.open(url, "_blank");
   if (!aba) {
     alert("O navegador bloqueou a nova aba. Libere pop-ups para este site e clique novamente.");
+    return;
   }
+  try { aba.opener = null; } catch (e) { /* ignora */ }
+
+  window.marcarMensagemRespondida(idMensagem, "email");
 };
 
 window.fecharModalRespostaEmail = function () {
@@ -2939,23 +2988,21 @@ window.fecharModalRespostaEmail = function () {
 };
 
 window.encerrarConversaAdmin = async function (id) {
-  if (!confirm("Tem certeza que deseja encerrar esta conversa? Os botões de resposta serão desativados.")) return;
+  if (!confirm("Tem certeza que deseja encerrar esta conversa? Ela não poderá mais ser respondida.")) return;
 
-  const { data, error } = await supabaseClient
-    .from("mensagens_contato")
-    .update({ encerrada: true })
-    .eq("id", id)
-    .select();
+  const { data, error } = await supabaseClient.rpc("atualizar_mensagem_contato", {
+    p_id: String(id),
+    p_acao: "encerrada"
+  });
 
   if (error) {
     console.error("Erro ao encerrar conversa:", error);
-    alert(`Erro ao encerrar a conversa: ${error.message}`);
+    alert("Erro ao encerrar a conversa: " + error.message + "\n\nSe a mensagem falar em função ou coluna inexistente, execute o SQL no Supabase.");
     return;
   }
 
-  if (!data || data.length === 0) {
-    console.warn("Nenhuma linha atualizada no Supabase para id:", id);
-    alert("Não foi possível atualizar a conversa no banco (verifique se a política RLS permite UPDATE em mensagens_contato).");
+  if (data !== true) {
+    alert("Não encontrei essa conversa no banco. Atualize a página e tente de novo.");
     return;
   }
 
