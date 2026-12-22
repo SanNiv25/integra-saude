@@ -165,6 +165,83 @@ let dataSelecionada = null;
 let horarioSelecionado = null;
 let consultaParaCancelar = null;
 
+function parseDataHoraConsultaMs(consulta) {
+  if (!consulta || !consulta.data) return NaN;
+  const [ano, mes, dia] = String(consulta.data).split("-").map(Number);
+  const [h, m] = String(consulta.hora || "00:00").split(":").map(Number);
+  return new Date(ano, (mes || 1) - 1, dia || 1, h || 0, m || 0).getTime();
+}
+
+async function avaliarBloqueioCancelamento(consulta, todasConsultasPaciente = null) {
+  const agoraMs = Date.now();
+  const inicioMs = parseDataHoraConsultaMs(consulta);
+  const prazo24hMs = inicioMs - (24 * 60 * 60 * 1000);
+
+  if (!consulta.is_pacote) {
+    if (Number.isNaN(inicioMs) || agoraMs >= prazo24hMs) {
+      return { bloqueado: true, motivo: "Prazo de 24h antes da consulta encerrado." };
+    }
+    return { bloqueado: false, motivo: "" };
+  }
+
+  // Busca todas as consultas do mesmo pacote para checar 1ª sessão e prazo de 24h dela
+  let sessoesPacote = [];
+  if (consulta.pacote_id) {
+    if (Array.isArray(todasConsultasPaciente)) {
+      sessoesPacote = todasConsultasPaciente.filter(c => c.pacote_id === consulta.pacote_id);
+    } else {
+      const { data } = await supabaseClient
+        .from("consultas")
+        .select("id, data, hora, status_geral, status_profissional, pacote_id")
+        .eq("pacote_id", consulta.pacote_id);
+      sessoesPacote = data || [];
+    }
+  } else {
+    sessoesPacote = [consulta];
+  }
+
+  // Considera apenas sessões não canceladas para achar a 1ª sessão do pacote
+  const ativasDoPacote = sessoesPacote
+    .filter(c => c.status_geral !== "cancelada" && c.status_geral !== "cancelada_reembolso" && c.status_geral !== "cancelada_reembolsada")
+    .sort((a, b) => parseDataHoraConsultaMs(a) - parseDataHoraConsultaMs(b));
+
+  const primeiraSessao = ativasDoPacote[0] || consulta;
+  const inicioPrimeiraMs = parseDataHoraConsultaMs(primeiraSessao);
+  const prazoPrimeira24hMs = inicioPrimeiraMs - (24 * 60 * 60 * 1000);
+
+  // 1) Se já existe sessão finalizada/ausente ou se o horário da 1ª sessão já passou/iniciou
+  const houveSessaoRealizadaOuIniciada = sessoesPacote.some(c => {
+    if (c.status_geral === "finalizada" || c.status_geral === "ausente") return true;
+    const ms = parseDataHoraConsultaMs(c);
+    return !Number.isNaN(ms) && agoraMs >= ms;
+  });
+
+  if (houveSessaoRealizadaOuIniciada) {
+    return {
+      bloqueado: true,
+      motivo: "O pacote não pode mais ser cancelado após o início ou realização da 1ª sessão."
+    };
+  }
+
+  // 2) Prazo de 24h antes da 1ª consulta do pacote
+  if (Number.isNaN(inicioPrimeiraMs) || agoraMs >= prazoPrimeira24hMs) {
+    return {
+      bloqueado: true,
+      motivo: "O prazo para cancelar o pacote encerrou (menos de 24h para a 1ª consulta)."
+    };
+  }
+
+  // 3) Mantém também a trava de 24h da própria consulta clicada, por segurança
+  if (Number.isNaN(inicioMs) || agoraMs >= prazo24hMs) {
+    return {
+      bloqueado: true,
+      motivo: "Prazo de 24h antes da consulta encerrado."
+    };
+  }
+
+  return { bloqueado: false, motivo: "" };
+}
+
 window.atualizarDashboardPaciente = async function () {
   const mural = document.getElementById("muralDeConsultas");
   if (!mural) return;
@@ -298,9 +375,44 @@ window.atualizarDashboardPaciente = async function () {
       btnReagendar = `<button style="flex: 1; margin: 0; background-color: #0E5F73; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 13px; padding: 10px 5px;" onclick="abrirModalReagendar( '${encodeURIComponent(consulta.profissional)}', '${encodeURIComponent(consulta.data)}', '${encodeURIComponent(consulta.hora)}')">🔄 Reagendar</button>`;
     }
 
+    // Mapa rápido da 1ª sessão por pacote_id
+    const primeiraSessaoPorPacote = {};
+    minhasConsultas.forEach(c => {
+      if (!c.is_pacote || !c.pacote_id) return;
+      if (c.status_geral === "cancelada" || c.status_geral === "cancelada_reembolso" || c.status_geral === "cancelada_reembolsada") return;
+      const atual = primeiraSessaoPorPacote[c.pacote_id];
+      if (!atual || parseDataHoraConsultaMs(c) < parseDataHoraConsultaMs(atual)) {
+        primeiraSessaoPorPacote[c.pacote_id] = c;
+      }
+    });
+
+    let cancelarBloqueado = agora.getTime() >= tempo24hAntes;
+    let tituloCancelar = "";
+
+    if (consulta.is_pacote) {
+      const pacoteId = consulta.pacote_id;
+      const sessoesDoPacote = pacoteId
+        ? minhasConsultas.filter(c => c.pacote_id === pacoteId)
+        : [consulta];
+
+      const jaIniciouOuConcluiu = sessoesDoPacote.some(c => {
+        if (c.status_geral === "finalizada" || c.status_geral === "ausente") return true;
+        const ms = parseDataHoraConsultaMs(c);
+        return !Number.isNaN(ms) && agora.getTime() >= ms;
+      });
+
+      const primeira = pacoteId ? primeiraSessaoPorPacote[pacoteId] : consulta;
+      const prazoPrimeira24h = primeira ? (parseDataHoraConsultaMs(primeira) - 24 * 60 * 60 * 1000) : tempo24hAntes;
+
+      if (jaIniciouOuConcluiu || agora.getTime() >= prazoPrimeira24h || agora.getTime() >= tempo24hAntes) {
+        cancelarBloqueado = true;
+        tituloCancelar = "Cancelamento indisponível após o prazo de 24h da 1ª consulta ou início do pacote.";
+      }
+    }
+
     let btnCancelar = "";
-    if (agora.getTime() >= tempo24hAntes) {
-      btnCancelar = `<button style="flex: 1; margin: 0; background-color: #999; color: white; border: none; border-radius: 6px; cursor: not-allowed; font-weight: 600; font-size: 13px; padding: 10px 5px;" disabled>❌ Cancelar (Bloqueado)</button>`;
+    if (cancelarBloqueado) {
+      btnCancelar = `<button style="flex: 1; margin: 0; background-color: #999; color: white; border: none; border-radius: 6px; cursor: not-allowed; font-weight: 600; font-size: 13px; padding: 10px 5px;" disabled title="${escaparHTML(tituloCancelar)}">❌ Cancelar (Bloqueado)</button>`;
     } else {
       btnCancelar = `<button class="btn-cancelar" style="flex: 1; margin: 0; font-size: 13px; padding: 10px 5px;" onclick="abrirModalCancelar('${consulta.id}', '${consulta.profissional}', '${consulta.data}', '${consulta.hora}', ${consulta.is_pacote}, ${consulta.sessaoNumeroCalculada || 0}, '${consulta.pacote_id || ''}')">❌ Cancelar</button>`;
     }
@@ -1796,25 +1908,30 @@ window.efetivarCancelamento = async function () {
   const usuarioLogado = await getUsuarioLogado();
   if (!usuarioLogado || !consultaParaCancelar) return;
 
+  const bloqueio = await avaliarBloqueioCancelamento(consultaParaCancelar);
+  if (bloqueio.bloqueado) {
+    alert(`⚠️ Cancelamento bloqueado:\n\n${bloqueio.motivo}`);
+    fecharModalCancelar();
+    if (window.atualizarDashboardPaciente) window.atualizarDashboardPaciente();
+    return;
+  }
+
   const divConfirmacao = document.getElementById("estadoConfirmacao");
-  divConfirmacao.innerHTML = `<h3 style="color: #0F4C5C;">Processando cancelamento...</h3><p style="color: #555;">Aguarde um momento.</p>`;
+  const divSucesso = document.getElementById("estadoSucesso");
+  if (divConfirmacao) {
+    divConfirmacao.classList.remove("hidden");
+    divConfirmacao.innerHTML = `<h3 style="color: #0F4C5C;">Processando cancelamento...</h3><p style="color: #555;">Aguarde um momento.</p>`;
+  }
 
-  // 👇 SE FOR PACOTE, CANCELA AS 4 CONSULTAS DE UMA VEZ SÓ 👇
+  // 👇 SE FOR PACOTE: valida/estorna primeiro e só então atualiza o banco 👇
   if (consultaParaCancelar.is_pacote) {
-
-    // Atualiza o banco de dados (muda o status de todas as 4)
-    const { error } = await supabaseClient.from("consultas")
-      .update({ status_geral: 'cancelada' })
-      .eq('pacote_id', consultaParaCancelar.pacote_id);
-
-    if (error) {
-      alert("Erro ao cancelar o pacote.");
+    if (!consultaParaCancelar.pacote_id) {
+      alert("Não foi possível identificar o pacote para cancelamento.");
       fecharModalCancelar();
       return;
     }
 
-    // Aciona o reembolso (a sua Edge Function vai cuidar de estornar se a 4ª já estiver paga)
-    await supabaseClient.functions.invoke('processar-reembolso', {
+    const { data, error } = await supabaseClient.functions.invoke('processar-reembolso', {
       body: {
         consultaId: consultaParaCancelar.id,
         isPacote: true,
@@ -1822,8 +1939,29 @@ window.efetivarCancelamento = async function () {
       }
     });
 
-    divConfirmacao.classList.add("hidden");
-    document.getElementById("estadoSucesso").classList.remove("hidden");
+    if (error || (data && data.erro)) {
+      console.error("Erro no cancelamento/reembolso do pacote:", error || (data && data.erro));
+      alert((data && data.erro) || "Não foi possível cancelar/reembolsar o pacote. Contate o suporte.");
+      fecharModalCancelar();
+      return;
+    }
+
+    // Garante status atualizado mesmo se o reembolso não tiver alterado todas as linhas
+    const { error: errUpdate } = await supabaseClient
+      .from("consultas")
+      .update({ status_geral: 'cancelada' })
+      .eq('pacote_id', consultaParaCancelar.pacote_id)
+      .neq('status_geral', 'cancelada_reembolsada');
+
+    if (errUpdate) {
+      console.error("Erro ao atualizar status do pacote:", errUpdate);
+      alert("O reembolso foi processado, mas houve erro ao atualizar o status do pacote.");
+      fecharModalCancelar();
+      return;
+    }
+
+    if (divConfirmacao) divConfirmacao.classList.add("hidden");
+    if (divSucesso) divSucesso.classList.remove("hidden");
     return;
   }
 
@@ -1837,17 +1975,27 @@ window.efetivarCancelamento = async function () {
 
   if (error || (data && data.erro)) {
     console.error("Erro no reembolso:", error || (data && data.erro));
-    alert("Não foi possível realizar o cancelamento. Contate o suporte.");
+    alert((data && data.erro) || "Não foi possível realizar o cancelamento. Contate o suporte.");
     fecharModalCancelar();
     return;
   }
 
-  // Atualiza o status da avulsa no banco
-  await supabaseClient.from("consultas").update({ status_geral: 'cancelada' }).eq('id', consultaParaCancelar.id);
+  const { error: errAvulsa } = await supabaseClient
+    .from("consultas")
+    .update({ status_geral: 'cancelada' })
+    .eq('id', consultaParaCancelar.id)
+    .neq('status_geral', 'cancelada_reembolsada');
 
-  divConfirmacao.classList.add("hidden");
-  document.getElementById("estadoSucesso").classList.remove("hidden");
-}
+  if (errAvulsa) {
+    console.error("Erro ao atualizar status da consulta:", errAvulsa);
+    alert("O reembolso foi processado, mas houve erro ao atualizar o status da consulta.");
+    fecharModalCancelar();
+    return;
+  }
+
+  if (divConfirmacao) divConfirmacao.classList.add("hidden");
+  if (divSucesso) divSucesso.classList.remove("hidden");
+};
 
 window.fecharModalCancelar = function () {
   const modalCanc = document.getElementById("modalCancelar");
