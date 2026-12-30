@@ -3542,12 +3542,48 @@ html {
 /* ---------- CARD ---------- */
 .pf-card {
   display: flex;
-  align-items: center;
-  gap: 26px;
+  flex-direction: column;
+  gap: 14px;
   padding: 20px;
   border-radius: 20px;
   background: #ffffff;
   box-shadow: 0 8px 30px rgba(0, 82, 93, 0.09);
+}
+
+/* foto à esquerda e dados + miniBio à direita */
+.pf-card-topo {
+  display: flex;
+  align-items: flex-start;
+  gap: 26px;
+}
+
+/* miniBio2: largura toda do card, abaixo da foto e da miniBio */
+.pf-desc2 {
+  margin: 0;
+  white-space: pre-line;
+}
+
+/* turnos e botão sempre no fim do card */
+.pf-card-rodape {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: auto;
+}
+
+.pf-card-rodape .pf-pacote {
+  width: 100%;
+}
+
+.pf-card-rodape .pf-turnos {
+  margin: 0;
+}
+
+.pf-card-rodape .pf-btn {
+  margin-left: auto;
+  /* botão sempre à direita */
 }
 
 .pf-card-foto {
@@ -3695,8 +3731,16 @@ html {
 
 @media (max-width: 560px) {
   .pf-card {
-    flex-direction: column;
     text-align: center;
+  }
+
+  .pf-card-topo {
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .pf-card-rodape {
+    width: 100%;
   }
 
   .pf-card-foto {
@@ -3717,7 +3761,6 @@ html {
 
   .pf-btn {
     justify-content: center;
-    width: 100%;
   }
 }
 

@@ -58,34 +58,28 @@ async function buscarProntuarios() {
 // Retorna os dados do usuário logado diretamente do banco, validando a sessão ativa
 async function getUsuarioLogado() {
   const { data: { session } } = await supabaseClient.auth.getSession();
-
   if (!session) return null;
 
   const user = session.user;
-  // O Supabase Auth guarda o e-mail sempre em minúsculas
-  const emailLogin = (user.email || "").trim().toLowerCase();
 
-  // 1) Procura pelo vínculo oficial: o id da conta de acesso (auth_id)
-  let { data: paciente, error } = await supabaseClient
+  // 1) Vínculo oficial obrigatório pelo auth_id
+  const { data: paciente, error } = await supabaseClient
     .from('pacientes')
     .select('*')
     .eq('auth_id', user.id)
     .maybeSingle();
 
-  // 2) Se não achou, procura pelo e-mail sem diferenciar maiúsculas de minúsculas
-  if (!paciente && emailLogin) {
-    const emailBusca = emailLogin.replace(/[\\%_]/g, "\\$&"); // protege caracteres especiais do ilike
-    ({ data: paciente, error } = await supabaseClient
-      .from('pacientes')
-      .select('*')
-      .ilike('email', emailBusca)
-      .maybeSingle());
+  if (error) {
+    console.error("Erro ao buscar o paciente logado:", error);
+    return null;
   }
 
-  if (error) console.error("Erro ao buscar o paciente logado:", error);
-  if (!paciente) console.warn("Há uma sessão ativa, mas nenhum paciente foi encontrado para:", emailLogin);
+  if (!paciente) {
+    console.warn("Sessão ativa sem vínculo auth_id na tabela pacientes:", user.id);
+    return null;
+  }
 
-  return paciente || null;
+  return paciente;
 }
 
 function getProfissionalLogado() {
@@ -876,7 +870,7 @@ document.addEventListener("DOMContentLoaded", async function () {
         // 1. Busca o e-mail do paciente pelo CPF
         const { data: paciente, error: pacienteError } = await supabaseClient
           .from('pacientes')
-          .select('email')
+          .select('email, auth_id')
           .eq('cpf', cpf)
           .maybeSingle();
 
@@ -886,13 +880,20 @@ document.addEventListener("DOMContentLoaded", async function () {
         }
 
         // 2. Realiza o login seguro via Supabase Auth
-        const { error } = await supabaseClient.auth.signInWithPassword({
+        const { data: login, error } = await supabaseClient.auth.signInWithPassword({
           email: paciente.email,
           password: senha
         });
 
         if (error) {
           alert("Senha incorreta.");
+          return;
+        }
+
+        // O acesso precisa pertencer ao paciente deste CPF
+        if (login.user.id !== paciente.auth_id) {
+          await supabaseClient.auth.signOut();
+          alert("Há um problema no vínculo deste cadastro. Fale com o suporte: contato@portalintegrasaude.com.br");
           return;
         }
 
@@ -994,14 +995,23 @@ document.addEventListener("DOMContentLoaded", async function () {
             botaoAgendarHtml = `<a href="javascript:void(0)" class="pf-btn pf-btn--off" onclick="alert('Pacotes promocionais são válidos apenas para Psicologia e Fonoaudiologia.')">Indisponível</a>`;
           }
 
+          const bio2Html = prof.miniBio2
+            ? `<p class="pf-desc pf-desc2">${escaparHTML(prof.miniBio2)}</p>`
+            : "";
+
           cardsHtml += `
           <div class="pf-card">
-            ${fotoHtml}
-            <div class="pf-card-info">
-              <h3>${escaparHTML(nomeExibido)}</h3>
-              <p class="pf-esp">${escaparHTML(prof.especialidade)}</p>
-              ${prof.registro ? `<p class="pf-registro">${escaparHTML(prof.registro)}</p>` : ""}
-              <p class="pf-desc">${escaparHTML(descricao)}</p>
+            <div class="pf-card-topo">
+              ${fotoHtml}
+              <div class="pf-card-info">
+                <h3>${escaparHTML(nomeExibido)}</h3>
+                <p class="pf-esp">${escaparHTML(prof.especialidade)}</p>
+                ${prof.registro ? `<p class="pf-registro">${escaparHTML(prof.registro)}</p>` : ""}
+                <p class="pf-desc">${escaparHTML(descricao)}</p>
+              </div>
+            </div>
+            ${bio2Html}
+            <div class="pf-card-rodape">
               ${htmlPacote}
               ${criarTurnosHTML(turnos)}
               ${botaoAgendarHtml}
@@ -4970,6 +4980,41 @@ document.addEventListener("DOMContentLoaded", function () {
       const fileInput = document.getElementById("fotoSelfieCadastro");
 
       try {
+        // Impede cadastro com CPF já existente (antes de criar o acesso)
+        const { data: cpfExistente, error: cpfError } = await window.supabaseClient
+          .from('pacientes')
+          .select('cpf')
+          .eq('cpf', cpf)
+          .maybeSingle();
+
+        if (cpfError) {
+          alert("Não foi possível verificar o CPF. Tente novamente.");
+          return;
+        }
+        if (cpfExistente) {
+          alert("Este CPF já está cadastrado. Faça login ou recupere a senha.");
+          return;
+        }
+
+        // Impede dois pacientes com o mesmo e-mail
+        const { data: emailExistente, error: emailError } = await window.supabaseClient
+          .from('pacientes')
+          .select('cpf')
+          .ilike('email', email.replace(/[\\%_]/g, '\\$&'))
+          .limit(1);
+
+        if (emailError) {
+          alert("Não foi possível verificar o e-mail. Tente novamente.");
+          return;
+        }
+        if (emailExistente.length > 0) {
+          alert("Este e-mail já está cadastrado para outro paciente. Use outro e-mail.");
+          return;
+        }
+
+        // Encerra qualquer sessão aberta neste navegador
+        await window.supabaseClient.auth.signOut();
+
         // 1. Cria a conta no Supabase Auth
         const { data: authData, error: authError } = await window.supabaseClient.auth.signUp({
           email: email,
@@ -4981,8 +5026,13 @@ document.addEventListener("DOMContentLoaded", function () {
           return;
         }
 
-        // Verifica se o ID do utilizador foi gerado com sucesso
-        const authUserId = authData?.user?.id;
+        // Se o e-mail já tem acesso, o Supabase pode responder sem erro,
+        // com um usuário sem identidades. Nesse caso, não grava o paciente.
+        if (!authData?.user || authData.user.identities?.length === 0) {
+          alert("Este e-mail já está em uso em outra conta. Use outro e-mail.");
+          return;
+        }
+        const authUserId = authData.user.id;
 
         let fotoUrl = "";
 
