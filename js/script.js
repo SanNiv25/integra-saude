@@ -331,6 +331,8 @@ window.atualizarDashboardPaciente = async function () {
   let canceladas = minhasConsultas.filter(c => c.status_geral === 'cancelada' || c.status_geral === 'cancelada_reembolso');
   let perdidas = minhasConsultas.filter(c => c.status_geral === 'ausente');
 
+  const respondidos = await idsRespondidosPaciente();
+
   const gerarCard = (consulta) => {
     const [ano, mes, dia] = consulta.data.split("-");
     const [h, m] = consulta.hora.split(":");
@@ -437,7 +439,17 @@ window.atualizarDashboardPaciente = async function () {
           btnMeet = `<button class="btn-primary" style="flex: 1; margin: 0; font-size: 13px; padding: 10px 5px;" onclick="entrarNaChamada('${consulta.profissional}', '${consulta.data}', '${consulta.hora}')">Iniciar Consulta</button>`;
         }
       }
-      botoesRender = `<div style="display: flex; gap: 8px; margin-top: 15px; width: 100%;">${btnReagendar}${btnCancelar}${btnMeet}</div>`;
+      let blocoQuestionario = "";
+      if (ehConsultaNutricao(consulta)) {
+        if (respondidos.has(String(consulta.id))) {
+          blocoQuestionario = `<span class="pc-selo pc-ok">Questionário enviado</span>`;
+        } else {
+          blocoQuestionario = `<span class="pc-selo pc-pendente">Questionário pendente</span>
+            <button type="button" class="btn-primary" style="width: 100%; margin-top: 8px;" onclick="abrirFormularioPreConsulta('${escaparHTML(String(consulta.id))}')">Responder questionário</button>`;
+          btnMeet = `<button class="btn-primary btn-disabled" style="flex: 1; margin: 0; font-size: 13px; padding: 10px 5px;" disabled title="Envie o questionário de pré-consulta para liberar.">Iniciar Consulta</button>`;
+        }
+      }
+      botoesRender = `${blocoQuestionario}<div style="display: flex; gap: 8px; margin-top: 15px; width: 100%;">${btnReagendar}${btnCancelar}${btnMeet}</div>`;
     }
 
     // 👇 AQUI FOI ADICIONADO O avisoPacoteHTML DENTRO DO CARD 👇
@@ -599,6 +611,8 @@ window.atualizarDashboardProfissional = async function () {
   const { data: usuarios } = await supabaseClient.from("pacientes").select("cpf, nome");
 
   // 4. FUNÇÃO DE RENDERIZAR O CARTÃO
+  const respondidos = await idsRespondidosProfissional();
+
   const gerarHTMLCartaoProf = (c) => {
     const [ano, mes, dia] = c.data.split("-");
     const [h, m] = c.hora.split(":");
@@ -654,6 +668,20 @@ window.atualizarDashboardProfissional = async function () {
     let pacienteEncontrado = usuarios ? usuarios.find(u => String(u.cpf || "").replace(/\D/g, "") === cpfConsultaLimpo) : null;
     let nomeDoPaciente = pacienteEncontrado ? pacienteEncontrado.nome : "Paciente não identificado";
 
+    // Só em consultas de Nutrição que ainda vão acontecer
+    let botaoQuestionario = "";
+    const encerrada = ["finalizada", "ausente", "cancelada", "cancelada_reembolso"].includes(c.status_geral)
+      || agora.getTime() >= tempoFimComTolerancia;
+    if (ehConsultaNutricao(c) && !encerrada) {
+      if (respondidos.has(String(c.id))) {
+        botaoQuestionario = `<span class="pc-selo pc-ok">Questionário respondido</span>
+          <button type="button" class="pc-ver" data-nome="${escaparHTML(nomeDoPaciente)}" onclick="verQuestionarioProfissional('${escaparHTML(String(c.id))}', this.dataset.nome)">Ver questionário de pré-consulta</button>`;
+      } else {
+        botaoQuestionario = `<span class="pc-selo pc-pendente">Questionário pendente</span>`;
+        btnProf = `<button style="width: 100%; margin-top: 15px; padding: 10px; background: #999; color: white; border: none; border-radius: 6px; font-weight: bold; cursor: not-allowed;" disabled>Aguardando questionário...</button>`;
+      }
+    }
+
     return `
       <div class="consulta-card ${classePassada}">
           ${avisoPacoteHTML}
@@ -664,6 +692,7 @@ window.atualizarDashboardProfissional = async function () {
           ${btnProf}
           
           <button class="btn-primary" style="width: 100%; margin-top: 10px;" onclick="abrirProntuario('${c.paciente_cpf}', '${escaparHTML(nomeDoPaciente)}')">📝 Prontuário</button>
+          ${botaoQuestionario}
       </div>
     `;
   };
@@ -2105,6 +2134,10 @@ window.entrarNaChamada = async function (prof, data, hora) {
 
   if (!consulta) return;
 
+  if (ehConsultaNutricao(consulta) && !(await idsRespondidosPaciente()).has(String(consulta.id))) {
+    return alert("Envie o questionário de pré-consulta antes de iniciar.");
+  }
+
   await supabaseClient
     .from("consultas")
     .update({ status_paciente: "na_sala" })
@@ -2123,6 +2156,10 @@ window.entrarNaChamadaProfissional = async function (prof, data, hora) {
     .single();
 
   if (!consulta) return;
+
+  if (ehConsultaNutricao(consulta) && !(await idsRespondidosProfissional()).has(String(consulta.id))) {
+    return alert("O paciente ainda não enviou o questionário de pré-consulta.");
+  }
 
   await supabaseClient
     .from("consultas")
@@ -6304,3 +6341,165 @@ document.addEventListener("DOMContentLoaded", function () {
     window.carregarPostsPaginaBlog();
   }
 });
+
+/* =====================================================
+   QUESTIONÁRIO DE PRÉ-CONSULTA (NUTRIÇÃO)
+===================================================== */
+function ehConsultaNutricao(consulta) {
+  return (consulta.especialidade || "").toLowerCase().includes("nutri");
+}
+
+async function idsRespondidosPaciente() {
+  // as regras do banco (RLS) só devolvem os questionários do próprio paciente
+  const { data, error } = await supabaseClient.from("questionarios_pre_consulta").select("consulta_id");
+  if (error) console.error("Erro ao verificar questionários:", error);
+  return new Set((data || []).map(q => String(q.consulta_id)));
+}
+
+async function idsRespondidosProfissional() {
+  const prof = getProfissionalLogado();
+  if (!prof) return new Set();
+  const { data, error } = await supabaseClient.rpc("questionarios_respondidos", {
+    p_registro: prof.registro, p_senha: prof.senha
+  });
+  if (error) console.error("Erro ao verificar questionários:", error);
+  return new Set((data || []).map(String));
+}
+
+window.fecharModalPreConsulta = function (id) {
+  document.getElementById(id).style.display = "none";
+};
+
+// id, pergunta, tipo, obrigatória
+const PERGUNTAS_PRE_CONSULTA = [
+  ["nome", "Nome completo", "text", true],
+  ["ocupacao", "Ocupação ou profissão", "text"],
+  ["periodo_trabalho", "Período de trabalho", "text", true],
+  ["motivo", "Motivo da consulta", "textarea", true],
+  ["cidade_estado", "Qual cidade e estado", "text", true],
+  ["nascimento", "Data de nascimento", "date", true],
+  ["telefone", "Telefone", "tel", true],
+  ["email", "E-mail", "email", true],
+  ["doencas_familia", "Histórico de doenças familiares", "textarea"],
+  ["doencas", "Possui alguma doença? Diabetes, colesterol alto, hipertensão ou outras", "textarea", true],
+  ["medicamentos", "Uso de medicamentos", "textarea"],
+  ["suplementos", "Uso de suplementos", "textarea"],
+  ["sintomas", "Sintomas gastrointestinais (azia, dor no estômago, refluxo, outros)", "textarea"],
+  ["evacuacoes", "Evacua quantas vezes ao dia?", "text"],
+  ["bristol", "Escala de Bristol (formato das fezes)", "select", false, [
+    "Tipo 1: bolinhas duras e separadas",
+    "Tipo 2: formato de salsicha, com caroços",
+    "Tipo 3: formato de salsicha, com rachaduras",
+    "Tipo 4: formato de salsicha, lisa e macia",
+    "Tipo 5: pedaços macios, com bordas definidas",
+    "Tipo 6: pastosa, com bordas irregulares",
+    "Tipo 7: líquida"]],
+  ["hora_dorme", "Horário que dorme", "text", false],
+  ["hora_acorda", "Horário que acorda", "text", false],
+  ["gosta", "Alimentos que gosta (fique livre, vamos explorar na consulta)", "textarea"],
+  ["nao_gosta", "Alimentos que não gosta", "textarea", true],
+  ["alergias", "Alérgico ou intolerante a algum alimento?", "textarea", true],
+  ["pratica_atividade", "Pratica atividade física?", "select", true, ["Sim", "Não"]],
+  ["atividade", "Qual atividade física pratica? Quantas vezes na semana?", "text", true],
+  ["hora_treino", "Se treina, que horas?", "time"],
+  ["peso", "Peso atual (kg)", "text"],
+  ["altura", "Altura (cm)", "text"],
+  ["observacoes", "Alguma observação que ache importante mencionar", "textarea"]
+];
+
+function montarCamposPreConsulta() {
+  const estilo = "width:100%; padding:10px 12px; border:1px solid #cfd8dc; border-radius:8px; font:inherit;";
+  document.getElementById("pc-campos").innerHTML = PERGUNTAS_PRE_CONSULTA.map(([id, rotulo, tipo, obrigatoria, opcoes]) => {
+    const req = obrigatoria ? "required" : "";
+    let campo = `<input id="pc-${id}" type="${tipo}" ${req} style="${estilo}">`;
+    if (tipo === "textarea") campo = `<textarea id="pc-${id}" rows="2" ${req} style="${estilo}"></textarea>`;
+    if (tipo === "select") campo = `<select id="pc-${id}" ${req} style="${estilo}"><option value="">Selecione</option>${opcoes.map(op => `<option>${op}</option>`).join("")}</select>`;
+    return `<div id="pc-box-${id}" style="margin-bottom:12px;">
+      <label for="pc-${id}" style="display:block; font-weight:600; font-size:14px; margin-bottom:4px;">${rotulo}${obrigatoria ? " *" : ""}</label>${campo}</div>`;
+  }).join("") + `<label style="display:flex; gap:8px; font-size:14px; margin-bottom:18px;">
+      <input type="checkbox" id="pc-autorizo" required> Autorizo o uso das informações para atendimento nutricional. *</label>`;
+
+  const pratica = document.getElementById("pc-pratica_atividade");
+  const ajustar = () => {
+    const sim = pratica.value === "Sim";
+    document.getElementById("pc-box-atividade").style.display = sim ? "block" : "none";
+    document.getElementById("pc-atividade").required = sim;
+  };
+  pratica.addEventListener("change", ajustar);
+  ajustar();
+}
+
+window.abrirFormularioPreConsulta = async function (consultaId) {
+  const form = document.getElementById("form-pre-consulta");
+  montarCamposPreConsulta();
+  document.getElementById("pc-agendamento-id").value = consultaId;
+
+  // adianta o que já está no cadastro (o paciente pode corrigir)
+  const u = await getUsuarioLogado();
+  const preencher = (id, valor) => { if (valor) document.getElementById(`pc-${id}`).value = valor; };
+  preencher("nome", u?.nome);
+  preencher("email", u?.email);
+  preencher("telefone", u?.telefone);
+  preencher("nascimento", u?.data_nascimento || u?.nascimento);
+
+  document.getElementById("modal-pre-consulta-paciente").style.display = "flex";
+  form.parentElement.scrollTop = 0;
+};
+
+document.getElementById("form-pre-consulta")?.addEventListener("submit", async e => {
+  e.preventDefault();
+  const botao = e.target.querySelector('button[type="submit"]');
+  const respostas = {};
+  for (const [id, rotulo, , obrigatoria] of PERGUNTAS_PRE_CONSULTA) {
+    const campo = document.getElementById(`pc-${id}`);
+    respostas[id] = campo.value.trim();
+    if (campo.required && !respostas[id]) return alert(`Preencha: ${rotulo}`);
+  }
+  if (respostas.pratica_atividade !== "Sim") respostas.atividade = "";
+
+  botao.disabled = true;
+  const { data: sessao } = await supabaseClient.auth.getUser();
+  if (!sessao?.user) {
+    botao.disabled = false;
+    return alert("Sessão expirada. Faça login novamente.");
+  }
+
+  const { error } = await supabaseClient.from("questionarios_pre_consulta").insert({
+    consulta_id: document.getElementById("pc-agendamento-id").value,
+    paciente_auth_id: sessao.user.id,
+    respostas
+  });
+  botao.disabled = false;
+
+  if (error) {
+    console.error(error);
+    return alert("Não foi possível enviar o questionário. Tente novamente.");
+  }
+
+  window.fecharModalPreConsulta("modal-pre-consulta-paciente");
+  alert("Questionário enviado!");
+  window.atualizarDashboardPaciente();
+});
+
+window.verQuestionarioProfissional = async function (consultaId, nomePaciente) {
+  const prof = getProfissionalLogado();
+  if (!prof) return alert("Sessão expirada. Faça login novamente.");
+
+  const { data, error } = await supabaseClient.rpc("ler_questionario", {
+    p_consulta_id: consultaId, p_registro: prof.registro, p_senha: prof.senha
+  });
+  const q = data?.[0];
+  if (error || !q) return alert("Não foi possível abrir o questionário.");
+
+  const linha = (rotulo, valor) => `
+    <div style="padding-bottom:8px; border-bottom:1px solid #eceff1;">
+      <div style="color:#607d8b;">${rotulo}</div>
+      <strong style="color:#1b2a26; white-space:pre-wrap; overflow-wrap:anywhere;">${escaparHTML(valor)}</strong>
+    </div>`;
+
+  document.getElementById("pcp-subtitulo").textContent = `Respostas de ${nomePaciente}`;
+  const respostas = q.respostas || {};
+  document.getElementById("pcp-respostas").innerHTML = PERGUNTAS_PRE_CONSULTA
+    .map(([id, rotulo]) => linha(rotulo, respostas[id] || "—")).join("");
+  document.getElementById("modal-pre-consulta-profissional").style.display = "flex";
+};

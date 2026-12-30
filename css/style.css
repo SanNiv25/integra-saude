@@ -6126,3 +6126,35 @@ html {
 .consulta-card.card-status-sidebar strong {
   color: var(--card-text);
 }
+
+/* ---------- QUESTIONÁRIO DE PRÉ-CONSULTA ---------- */
+.pc-selo {
+  display: inline-block;
+  margin-top: 12px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.pc-ok {
+  background: #dcf6e8;
+  color: #00694c;
+}
+
+.pc-pendente {
+  background: #fff3cd;
+  color: #856404;
+}
+
+.pc-ver {
+  width: 100%;
+  margin-top: 8px;
+  padding: 10px;
+  background: #fff;
+  color: #0F766E;
+  border: 2px solid #0F766E;
+  border-radius: 8px;
+  font-weight: 700;
+  cursor: pointer;
+}

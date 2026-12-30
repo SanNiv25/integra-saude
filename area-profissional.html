@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Integra Saúde - Profissional</title>
-    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/style.css?v=5">
     <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&display=swap" rel="stylesheet">
     <script src="https://meet.jit.si/external_api.js"></script>
 </head>
@@ -315,12 +315,57 @@
         <div id="videoContainer" style="flex: 1; width: 100%; height: 100%;"></div>
     </div>
 
+    <!-- Modal Paciente: Preencher Questionário -->
+    <div id="modal-pre-consulta-paciente"
+        style="display:none; position:fixed; inset:0; background:rgba(0,40,30,.55); z-index:9999; align-items:center; justify-content:center; padding:16px;">
+        <div
+            style="background:#fff; border-radius:16px; max-width:520px; width:100%; padding:24px; max-height:90vh; overflow-y:auto; box-shadow:0 12px 32px rgba(0,0,0,.2);">
+            <h3 style="margin:0; color:#003d2e;">Questionário de pré-consulta</h3>
+            <p style="margin:4px 0 18px; color:#00875a; font-size:14px;">Consulta Nutricional — Integra Saúde</p>
+
+            <form id="form-pre-consulta">
+                <input type="hidden" id="pc-agendamento-id">
+                <div id="pc-campos"></div>
+
+                <div style="display:flex; gap:10px; justify-content:flex-end;">
+                    <button type="button" onclick="fecharModalPreConsulta('modal-pre-consulta-paciente')"
+                        style="padding:10px 16px; border:1px solid #cfd8dc; background:#fff; border-radius:8px; cursor:pointer;">Cancelar</button>
+                    <button type="submit"
+                        style="padding:10px 18px; border:none; background:#007a5a; color:#fff; font-weight:600; border-radius:8px; cursor:pointer;">Enviar
+                        questionário</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Profissional: Ler Respostas -->
+    <div id="modal-pre-consulta-profissional"
+        style="display:none; position:fixed; inset:0; background:rgba(0,40,30,.55); z-index:9999; align-items:center; justify-content:center; padding:16px;">
+        <div
+            style="background:#fff; border-radius:16px; max-width:520px; width:100%; padding:24px; max-height:90vh; overflow-y:auto; box-shadow:0 12px 32px rgba(0,0,0,.2);">
+            <h3 style="margin:0; color:#003d2e;">Questionário de pré-consulta</h3>
+            <p id="pcp-subtitulo" style="margin:4px 0 18px; color:#00875a; font-size:14px;"></p>
+
+            <div id="pcp-respostas" style="display:flex; flex-direction:column; gap:12px; font-size:14px;"></div>
+
+            <div
+                style="margin-top:16px; padding:10px 12px; border-radius:8px; background:#eafaf3; color:#00694c; font-size:13px; font-weight:600;">
+                Informações confidenciais da paciente.
+            </div>
+
+            <div style="margin-top:18px; text-align:right;">
+                <button type="button" onclick="fecharModalPreConsulta('modal-pre-consulta-profissional')"
+                    style="padding:10px 18px; border:none; background:#007a5a; color:#fff; font-weight:600; border-radius:8px; cursor:pointer;">Fechar</button>
+            </div>
+        </div>
+    </div>
+
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="js/supabase.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js"></script>
     <script src="https://unpkg.com/pdf-lib/dist/pdf-lib.min.js"></script>
-    <script type="module" src="js/script.js?v=1053"></script>
+    <script type="module" src="js/script.js?v=1056"></script>
 </body>
 
 </html>
