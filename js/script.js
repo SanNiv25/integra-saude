@@ -432,7 +432,7 @@ window.atualizarDashboardPaciente = async function () {
     } else {
       if (agora.getTime() >= dezMinAntes) {
         if (consulta.status_paciente === 'na_sala') {
-          btnMeet = `<button class="btn-primary" style="flex: 1; margin: 0; background: #2E7D32; font-size: 13px; padding: 10px 5px;" onclick="window.open('${consulta.meet_link}', '_blank')">Retornar à Chamada</button>`;
+          btnMeet = `<button class="btn-primary" style="flex: 1; margin: 0; background: #2E7D32; font-size: 13px; padding: 10px 5px;" onclick="entrarNaChamada('${escaparHTML(consulta.profissional)}', '${escaparHTML(consulta.data)}', '${escaparHTML(consulta.hora)}')">Retornar à Chamada</button>`;
         } else {
           btnMeet = `<button class="btn-primary" style="flex: 1; margin: 0; font-size: 13px; padding: 10px 5px;" onclick="entrarNaChamada('${consulta.profissional}', '${consulta.data}', '${consulta.hora}')">Iniciar Consulta</button>`;
         }
@@ -1575,10 +1575,10 @@ window.finalizarAgendamento = async function (botaoElement) {
     data: dataSelecionada,
     hora: horarioSelecionado,
     paciente_cpf: usuarioLogado.cpf,
-    status_geral: "pendente_pagamento", // 👈 AGORA SEMPRE NASCE PENDENTE!
+    status_geral: "pendente_pagamento",
     is_pacote: is_pacote,
     pacote_id: meuPacoteId,
-    meet_link: `https://meet.jit.si/IntegraSaude_${uniqueId}`
+    meet_link: null // em vez de fixar https://meet.jit.si/...
   };
 
   const { error: erroInsert } = await supabaseClient.from("consultas").insert([novaConsulta]);
@@ -2023,6 +2023,71 @@ window.fecharModalSucesso = function () {
 /* =====================================================
    🔹 INTEGRAÇÃO COM VÍDEO CHAMADA EM TEMPO REAL
 ===================================================== */
+
+// Ajuste para um link fixo de contingência (ex.: sala de suporte/reunião) se quiser
+const LINK_CONTINGENCIA_VIDEO = "";
+
+function mostrarAvisoChamada(urlPrincipal, onTentarNovamente) {
+  const antigo = document.getElementById("modalFallbackChamada");
+  if (antigo) antigo.remove();
+
+  const linkContingenciaHtml = LINK_CONTINGENCIA_VIDEO
+    ? `<a href="${escaparHTML(LINK_CONTINGENCIA_VIDEO)}" target="_blank" rel="noopener noreferrer"
+         style="display:inline-block;margin-top:10px;color:#0F766E;font-weight:700;text-decoration:underline;">
+         Abrir sala de contingência
+       </a>`
+    : `<p style="font-size:12px;color:#64748b;margin-top:10px;">
+         Se o servidor de vídeo continuar fora do ar, acione o suporte da plataforma (contato@portalintegrasaude.com.br) para o atendimento.
+       </p>`;
+
+  const html = `
+    <div id="modalFallbackChamada" style="position:fixed;inset:0;background:rgba(0,0,0,0.72);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;">
+      <div style="background:#fff;max-width:440px;width:100%;padding:24px;border-radius:12px;text-align:center;box-shadow:0 12px 30px rgba(0,0,0,0.25);">
+        <h3 style="color:#b91c1c;margin:0 0 10px;">Servidor de videochamada indisponível</h3>
+        <p style="color:#334155;font-size:14px;line-height:1.5;margin:0 0 18px;">
+          Não foi possível abrir a sala automaticamente (o provedor pode estar retornando erro 502 ou o navegador bloqueou o pop-up).
+        </p>
+        <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+          <button type="button" id="btnTentarChamadaNovamente"
+            style="background:#0F766E;color:#fff;border:none;padding:10px 18px;border-radius:8px;font-weight:700;cursor:pointer;">
+            🔄 Tentar novamente
+          </button>
+          ${urlPrincipal ? `<a href="${escaparHTML(urlPrincipal)}" target="_blank" rel="noopener noreferrer"
+            style="background:#0E5F73;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:700;">
+            Abrir link direto
+          </a>` : ""}
+          <button type="button" onclick="document.getElementById('modalFallbackChamada').remove()"
+            style="background:#e2e8f0;color:#334155;border:none;padding:10px 16px;border-radius:8px;font-weight:700;cursor:pointer;">
+            Fechar
+          </button>
+        </div>
+        ${linkContingenciaHtml}
+      </div>
+    </div>
+  `;
+
+  document.body.insertAdjacentHTML("beforeend", html);
+  const btnRetry = document.getElementById("btnTentarChamadaNovamente");
+  if (btnRetry && typeof onTentarNovamente === "function") {
+    btnRetry.onclick = () => {
+      document.getElementById("modalFallbackChamada")?.remove();
+      onTentarNovamente();
+    };
+  }
+}
+
+function abrirSalaComFallback(urlSala, onTentarNovamente) {
+  if (!urlSala) {
+    mostrarAvisoChamada("", onTentarNovamente);
+    return;
+  }
+
+  const aba = window.open(urlSala, "_blank", "noopener,noreferrer");
+  if (!aba) {
+    mostrarAvisoChamada(urlSala, onTentarNovamente);
+  }
+}
+
 let chamadaWebRTC = null; // Mantido por compatibilidade
 
 window.entrarNaChamada = async function (prof, data, hora) {
@@ -2038,18 +2103,14 @@ window.entrarNaChamada = async function (prof, data, hora) {
     .eq("paciente_cpf", usuarioLogado.cpf)
     .single();
 
-  if (consulta) {
-    let meet_link = consulta.meet_link;
+  if (!consulta) return;
 
-    // Atualiza status no banco para avisar o médico
-    await supabaseClient
-      .from("consultas")
-      .update({ status_paciente: "na_sala" })
-      .eq("id", consulta.id);
+  await supabaseClient
+    .from("consultas")
+    .update({ status_paciente: "na_sala" })
+    .eq("id", consulta.id);
 
-    const novaAba = window.open(meet_link, '_blank', 'noopener,noreferrer');
-    if (!novaAba) alert("O navegador bloqueou a abertura da chamada. Permita os pop-ups.");
-  }
+  abrirSalaComFallback(consulta.meet_link, () => window.entrarNaChamada(prof, data, hora));
 };
 
 window.entrarNaChamadaProfissional = async function (prof, data, hora) {
@@ -2061,16 +2122,14 @@ window.entrarNaChamadaProfissional = async function (prof, data, hora) {
     .eq("hora", hora)
     .single();
 
-  if (consulta) {
-    // Atualiza status no banco para avisar o paciente
-    await supabaseClient
-      .from("consultas")
-      .update({ status_profissional: "na_sala" })
-      .eq("id", consulta.id);
+  if (!consulta) return;
 
-    const novaAba = window.open(consulta.meet_link, '_blank', 'noopener,noreferrer');
-    if (!novaAba) alert("O navegador bloqueou a abertura da chamada.");
-  }
+  await supabaseClient
+    .from("consultas")
+    .update({ status_profissional: "na_sala" })
+    .eq("id", consulta.id);
+
+  abrirSalaComFallback(consulta.meet_link, () => window.entrarNaChamadaProfissional(prof, data, hora));
 };
 
 window.finalizarConsulta = async function (prof, data, hora) {
