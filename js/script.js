@@ -6503,3 +6503,73 @@ window.verQuestionarioProfissional = async function (consultaId, nomePaciente) {
     .map(([id, rotulo]) => linha(rotulo, respostas[id] || "—")).join("");
   document.getElementById("modal-pre-consulta-profissional").style.display = "flex";
 };
+
+window.abrirRecuperarSenhaProf = function () {
+  const modal = document.getElementById("modalRecuperarSenhaProf");
+  const campoLogin = document.getElementById("registroProfLogin");
+  const campoRec = document.getElementById("recProfIdentificador");
+  if (campoRec && campoLogin?.value.trim()) {
+    campoRec.value = campoLogin.value.trim();
+  }
+  if (modal) modal.style.display = "flex";
+};
+
+window.fecharRecuperarSenhaProf = function () {
+  const modal = document.getElementById("modalRecuperarSenhaProf");
+  if (modal) modal.style.display = "none";
+};
+
+document.addEventListener("DOMContentLoaded", function () {
+  const formRecProf = document.getElementById("formRecuperarSenhaProf");
+  if (!formRecProf) return;
+
+  formRecProf.addEventListener("submit", async function (e) {
+    e.preventDefault();
+    const btn = document.getElementById("btnEnviarRecProf");
+    const identificador = document.getElementById("recProfIdentificador").value.trim();
+    if (!identificador) return;
+
+    const textoOriginal = btn ? btn.innerText : "Enviar link";
+    if (btn) {
+      btn.disabled = true;
+      btn.innerText = "Enviando...";
+    }
+
+    try {
+      const ehEmail = identificador.includes("@");
+      let query = supabaseClient.from("profissionais").select("nome, email, registro");
+      query = ehEmail
+        ? query.ilike("email", identificador.toLowerCase())
+        : query.eq("registro", identificador);
+
+      const { data: prof, error: errProf } = await query.maybeSingle();
+
+      if (errProf || !prof || !prof.email) {
+        alert("Nenhum profissional encontrado com esse registro ou e-mail.");
+        return;
+      }
+
+      const { error } = await supabaseClient.auth.resetPasswordForEmail(prof.email, {
+        redirectTo: `${window.location.origin}/redefinir-senha.html?perfil=profissional`
+      });
+
+      if (error) {
+        console.error("Erro ao enviar recuperação do profissional:", error);
+        alert("Não foi possível enviar o e-mail de recuperação. Tente novamente.");
+        return;
+      }
+
+      alert(`Enviamos o link de redefinição para ${prof.email}.`);
+      fecharRecuperarSenhaProf();
+      formRecProf.reset();
+    } catch (err) {
+      console.error("Erro inesperado na recuperação do profissional:", err);
+      alert("Ocorreu um erro inesperado.");
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.innerText = textoOriginal;
+      }
+    }
+  });
+});

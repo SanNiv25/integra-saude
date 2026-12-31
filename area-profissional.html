@@ -92,8 +92,10 @@
                     <button type="submit" class="pl-btn">Acessar minha conta</button>
                 </form>
 
-                <a href="contato.html" class="pl-forgot"
-                    title="Solicite a redefinição de senha à equipe administrativa">Esqueci minha senha</a>
+                <button type="button" class="pl-forgot" onclick="abrirRecuperarSenhaProf()"
+                    title="Receber link de redefinição de senha por e-mail">
+                    Esqueci minha senha
+                </button>
             </div>
         </div>
 
@@ -357,6 +359,33 @@
                 <button type="button" onclick="fecharModalPreConsulta('modal-pre-consulta-profissional')"
                     style="padding:10px 18px; border:none; background:#007a5a; color:#fff; font-weight:600; border-radius:8px; cursor:pointer;">Fechar</button>
             </div>
+        </div>
+    </div>
+
+    <div id="modalRecuperarSenhaProf"
+        style="display:none; position:fixed; inset:0; background:rgba(0,40,30,.55); z-index:9999; align-items:center; justify-content:center; padding:16px;">
+        <div
+            style="background:#fff; border-radius:16px; max-width:420px; width:100%; padding:24px; box-shadow:0 12px 32px rgba(0,0,0,.2);">
+            <h3 style="margin:0 0 6px; color:#003d2e;">Recuperar senha do profissional</h3>
+            <p style="margin:0 0 16px; color:#555; font-size:14px;">
+                Informe seu registro profissional ou e-mail cadastrado para receber o link de redefinição.
+            </p>
+
+            <form id="formRecuperarSenhaProf">
+                <input type="text" id="recProfIdentificador" required placeholder="Ex.: CRM 00/000 ou seu@email.com"
+                    style="width:100%; padding:11px 12px; border:1px solid #cfd8dc; border-radius:8px; margin-bottom:14px; font:inherit;">
+
+                <div style="display:flex; gap:10px; justify-content:flex-end;">
+                    <button type="button" onclick="fecharRecuperarSenhaProf()"
+                        style="padding:10px 16px; border:1px solid #cfd8dc; background:#fff; border-radius:8px; cursor:pointer;">
+                        Cancelar
+                    </button>
+                    <button type="submit" id="btnEnviarRecProf"
+                        style="padding:10px 18px; border:none; background:#007a5a; color:#fff; font-weight:600; border-radius:8px; cursor:pointer;">
+                        Enviar link
+                    </button>
+                </div>
+            </form>
         </div>
     </div>
 
