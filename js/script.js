@@ -6549,8 +6549,10 @@ document.addEventListener("DOMContentLoaded", function () {
         return;
       }
 
+      const redirectUrl = "https://www.portalintegrasaude.com.br/redefinir-senha.html?perfil=profissional";
+
       const { error } = await supabaseClient.auth.resetPasswordForEmail(prof.email, {
-        redirectTo: `${window.location.origin}/redefinir-senha.html?perfil=profissional`
+        redirectTo: redirectUrl
       });
 
       if (error) {

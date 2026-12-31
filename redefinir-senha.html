@@ -182,79 +182,31 @@
         <a href="index.html" class="voltar-link">← Voltar para a Página Inicial</a>
     </div>
 
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="js/supabase.js"></script>
     <script>
-        // 1. Função simples para mostrar/ocultar a senha ao clicar no olhinho
-        function toggleVisibilidade(idCampo, botao) {
-            const campo = document.getElementById(idCampo);
-            if (campo.type === "password") {
-                campo.type = "text";
-                botao.innerText = "🔒";
-            } else {
-                campo.type = "password";
-                botao.innerText = "👁️";
+        const supabase = window.supabaseClient;
+        let sessaoPronta = false;
+
+        supabase.auth.onAuthStateChange((event, session) => {
+            if (event === "PASSWORD_RECOVERY" || session) {
+                sessaoPronta = true;
             }
-        }
+        });
 
         window.addEventListener("load", async () => {
-            const { data: { session } } = await window.supabaseClient.auth.getSession();
-            if (!session) {
-                alert("Link inválido ou expirado. Solicite uma nova redefinição de senha.");
-                window.location.href = "index.html";
-            }
-        });
+            const { data: { session } } = await supabase.auth.getSession();
+            if (session) sessaoPronta = true;
 
-        // 2. Intercepta o envio do formulário e salva a nova senha no Supabase
-        document.getElementById("formRedefinir").addEventListener("submit", async function (e) {
-            e.preventDefault();
-
-            const novaSenha = document.getElementById("novaSenha").value;
-            const confirmaSenha = document.getElementById("confirmaSenha").value;
-            const erroDiv = document.getElementById("erroSenha");
-            const btnSalvar = document.getElementById("btnSalvar");
-
-            // Esconde erro antigo
-            erroDiv.style.display = "none";
-
-            // Valida se as duas senhas são iguais
-            if (novaSenha !== confirmaSenha) {
-                erroDiv.style.display = "block";
-                return;
-            }
-
-            btnSalvar.innerText = "⏳ Salvando...";
-            btnSalvar.disabled = true;
-
-            try {
-                // Usa o cliente inicializado no seu arquivo supabase.js
-                const supabase = window.supabaseClient;
-
-                // Atualiza a senha no Supabase Auth usando a sessão liberada pelo link do e-mail
-                const { data, error } = await supabase.auth.updateUser({
-                    password: novaSenha
-                });
-
-                if (error) {
-                    alert("❌ Erro ao atualizar senha: " + error.message);
-                    btnSalvar.innerText = "Salvar Nova Senha";
-                    btnSalvar.disabled = false;
-                } else {
-                    alert("✅ Senha redefinida com sucesso! Você será redirecionado para a página de login.");
+            setTimeout(async () => {
+                const atual = (await supabase.auth.getSession()).data.session;
+                if (!sessaoPronta && !atual) {
+                    alert("Link inválido ou expirado. Solicite uma nova redefinição de senha.");
                     window.location.href = "index.html";
                 }
-
-            } catch (err) {
-                console.error("Erro inesperado:", err);
-                alert("❌ Ocorreu um erro ao processar a solicitação.");
-                btnSalvar.innerText = "Salvar Nova Senha";
-                btnSalvar.disabled = false;
-            }
+            }, 800);
         });
     </script>
-
-    <!-- Carrega a biblioteca oficial do Supabase -->
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <!-- Carrega a sua configuração do Supabase -->
-    <script src="js/supabase.js"></script>
 
 </body>
 
