@@ -945,21 +945,38 @@ document.addEventListener("DOMContentLoaded", async function () {
       const registro = document.getElementById("registroProfLogin").value.trim();
       const senha = document.getElementById("senhaProfLogin").value;
 
-      // 👇 OTIMIZAÇÃO: Consulta diretamente a tabela de profissionais no Supabase 👇
-      const { data: profEncontrado, error } = await supabaseClient
+      // 1) Descobre o e-mail a partir do registro
+      const { data: cadastro } = await supabaseClient
+        .from("profissionais")
+        .select("email")
+        .eq("registro", registro)
+        .maybeSingle();
+
+      if (!cadastro?.email) return alert("Registro ou senha incorretos.");
+
+      // 2) A senha é conferida pelo Supabase Auth (a mesma que a recuperação altera)
+      const { data: login, error } = await supabaseClient.auth.signInWithPassword({
+        email: cadastro.email,
+        password: senha
+      });
+
+      if (error) return alert("Registro ou senha incorretos.");
+
+      // 3) Carrega o perfil vinculado a essa conta
+      const { data: profEncontrado } = await supabaseClient
         .from("profissionais")
         .select("*")
         .eq("registro", registro)
-        .eq("senha", senha)
-        .single();
+        .eq("auth_id", login.user.id)
+        .maybeSingle();
 
-      if (profEncontrado) {
-        // Por enquanto, mantemos no localStorage até você migrar os profissionais para o Supabase Auth
-        localStorage.setItem("profissionalLogado", JSON.stringify(profEncontrado));
-        window.location.reload();
-      } else {
-        alert("Registro ou senha incorretos.");
+      if (!profEncontrado) {
+        await supabaseClient.auth.signOut();
+        return alert("Conta ainda não vinculada. Fale com o suporte.");
       }
+
+      localStorage.setItem("profissionalLogado", JSON.stringify(profEncontrado));
+      window.location.reload();
     });
   }
 

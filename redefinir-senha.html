@@ -185,26 +185,51 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="js/supabase.js"></script>
     <script>
-        const supabase = window.supabaseClient;
-        let sessaoPronta = false;
+        // "sb" e não "supabase": a biblioteca do CDN já cria uma variável global "supabase"
+        const sb = window.supabaseClient;
+        const ehProf = new URLSearchParams(location.search).get("perfil") === "profissional";
+        const destino = ehProf ? "area-profissional.html" : "index.html";
+        if (ehProf) document.querySelector(".voltar-link").href = destino;
 
-        supabase.auth.onAuthStateChange((event, session) => {
-            if (event === "PASSWORD_RECOVERY" || session) {
-                sessaoPronta = true;
+        // Guardado antes que o Supabase limpe o endereço
+        const linkComErro = location.hash.includes("error");
+
+        window.toggleVisibilidade = (id) => {
+            const campo = document.getElementById(id);
+            campo.type = campo.type === "password" ? "text" : "password";
+        };
+
+        window.addEventListener("load", async () => {
+            const { data: { session } } = await sb.auth.getSession();
+            if (linkComErro || !session) {
+                alert("Link inválido ou expirado. Solicite uma nova redefinição de senha.");
+                window.location.href = destino;
             }
         });
 
-        window.addEventListener("load", async () => {
-            const { data: { session } } = await supabase.auth.getSession();
-            if (session) sessaoPronta = true;
+        document.getElementById("formRedefinir").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const senha = document.getElementById("novaSenha").value;
+            const confirma = document.getElementById("confirmaSenha").value;
+            const erroMsg = document.getElementById("erroSenha");
+            const btn = document.getElementById("btnSalvar");
 
-            setTimeout(async () => {
-                const atual = (await supabase.auth.getSession()).data.session;
-                if (!sessaoPronta && !atual) {
-                    alert("Link inválido ou expirado. Solicite uma nova redefinição de senha.");
-                    window.location.href = "index.html";
-                }
-            }, 800);
+            erroMsg.style.display = senha === confirma ? "none" : "block";
+            if (senha !== confirma) return;
+
+            btn.disabled = true;
+            const { error } = await sb.auth.updateUser({ password: senha });
+            if (error) {
+                console.error(error);
+                alert("Não foi possível salvar a nova senha: " + error.message);
+                btn.disabled = false;
+                return;
+            }
+
+            await sb.auth.signOut();
+            localStorage.removeItem("profissionalLogado");
+            alert("Senha alterada! Entre com a nova senha.");
+            window.location.href = destino;
         });
     </script>
 
