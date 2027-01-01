@@ -56,6 +56,9 @@ async function buscarProntuarios() {
 ===================================================== */
 
 // Retorna os dados do usuário logado diretamente do banco, validando a sessão ativa
+// E-mail interno de acesso: um por perfil, para cada um ter a própria senha
+const DOMINIO_LOGIN = "login.portalintegrasaude.com.br";
+
 async function getUsuarioLogado() {
   const { data: { session } } = await supabaseClient.auth.getSession();
   if (!session) return null;
@@ -900,7 +903,7 @@ document.addEventListener("DOMContentLoaded", async function () {
         // 1. Busca o e-mail do paciente pelo CPF
         const { data: paciente, error: pacienteError } = await supabaseClient
           .from('pacientes')
-          .select('email, auth_id')
+          .select('auth_id')
           .eq('cpf', cpf)
           .maybeSingle();
 
@@ -911,7 +914,7 @@ document.addEventListener("DOMContentLoaded", async function () {
 
         // 2. Realiza o login seguro via Supabase Auth
         const { data: login, error } = await supabaseClient.auth.signInWithPassword({
-          email: paciente.email,
+          email: `paciente-${cpf}@${DOMINIO_LOGIN}`,
           password: senha
         });
 
@@ -927,7 +930,7 @@ document.addEventListener("DOMContentLoaded", async function () {
           return;
         }
 
-        // 👇 Removido o localStorage. O Supabase já gerencia a sessão de forma segura. 👇
+        localStorage.removeItem("profissionalLogado");
         window.location.reload();
 
       } catch (err) {
@@ -946,18 +949,18 @@ document.addEventListener("DOMContentLoaded", async function () {
       const registro = document.getElementById("registroProfLogin").value.trim();
       const senha = document.getElementById("senhaProfLogin").value;
 
-      // 1) Descobre o e-mail a partir do registro
+      // 1) Descobre o cadastro a partir do registro
       const { data: cadastro } = await supabaseClient
         .from("profissionais")
-        .select("email")
+        .select("id")
         .eq("registro", registro)
         .maybeSingle();
 
-      if (!cadastro?.email) return alert("Registro ou senha incorretos.");
+      if (!cadastro) return alert("Registro ou senha incorretos.");
 
-      // 2) A senha é conferida pelo Supabase Auth (a mesma que a recuperação altera)
+      // 2) Conta de acesso exclusiva do perfil profissional
       const { data: login, error } = await supabaseClient.auth.signInWithPassword({
-        email: cadastro.email,
+        email: `prof-${cadastro.id}@${DOMINIO_LOGIN}`,
         password: senha
       });
 
@@ -1116,32 +1119,18 @@ document.addEventListener("DOMContentLoaded", async function () {
       const cpf = document.getElementById("cpfRecuperar").value.replace(/\D/g, "");
 
       try {
-        // 1. Busca o e-mail do paciente pelo CPF
-        const { data: paciente, error: pacienteError } = await supabaseClient
-          .from('pacientes')
-          .select('email, nome')
-          .eq('cpf', cpf)
-          .single();
-
-        if (pacienteError || !paciente) {
-          alert("Nenhum cadastro encontrado com este CPF.");
-          return;
-        }
-
-        // 2. Dispara e-mail de redefinição de senha seguro pelo Supabase
-        const { error } = await supabaseClient.auth.resetPasswordForEmail(paciente.email, {
-          redirectTo: 'https://www.portalintegrasaude.com.br/redefinir-senha.html', // (Você precisará criar essa página se ainda não tiver)
+        const { data: r, error } = await supabaseClient.functions.invoke('recuperar-senha', {
+          body: { perfil: 'paciente', identificador: cpf }
         });
 
-        if (error) {
-          alert("Erro ao enviar e-mail de recuperação.");
-          console.error(error);
+        if (error || r?.erro) {
+          alert(r?.erro || "Erro ao enviar e-mail de recuperação.");
           return;
         }
 
         const popupMsg = document.getElementById("popupMensagem");
         const popupSenha = document.getElementById("popupSenha");
-        if (popupMsg) popupMsg.innerHTML = `Olá, ${formatarNome(paciente.nome)}!<br><br>Enviamos um link de redefinição de senha para o seu e-mail cadastrado:<br><strong style="font-size:16px; color:#0e5f73;">${paciente.email}</strong>`;
+        if (popupMsg) popupMsg.innerHTML = `Olá, ${formatarNome(r.nome)}!<br><br>Enviamos um link de redefinição de senha para o seu e-mail cadastrado:<br><strong style="font-size:16px; color:#0e5f73;">${r.email}</strong>`;
         if (popupSenha) popupSenha.classList.add("active");
 
       } catch (err) {
@@ -5110,29 +5099,14 @@ document.addEventListener("DOMContentLoaded", function () {
           return;
         }
 
-        // Impede dois pacientes com o mesmo e-mail
-        const { data: emailExistente, error: emailError } = await window.supabaseClient
-          .from('pacientes')
-          .select('cpf')
-          .ilike('email', email.replace(/[\\%_]/g, '\\$&'))
-          .limit(1);
-
-        if (emailError) {
-          alert("Não foi possível verificar o e-mail. Tente novamente.");
-          return;
-        }
-        if (emailExistente.length > 0) {
-          alert("Este e-mail já está cadastrado para outro paciente. Use outro e-mail.");
-          return;
-        }
-
         // Encerra qualquer sessão aberta neste navegador
         await window.supabaseClient.auth.signOut();
 
         // 1. Cria a conta no Supabase Auth
         const { data: authData, error: authError } = await window.supabaseClient.auth.signUp({
-          email: email,
-          password: senha
+          email: `paciente-${cpf}@${DOMINIO_LOGIN}`,
+          password: senha,
+          options: { data: { email_contato: email } }
         });
 
         if (authError) {
@@ -5140,10 +5114,10 @@ document.addEventListener("DOMContentLoaded", function () {
           return;
         }
 
-        // Se o e-mail já tem acesso, o Supabase pode responder sem erro,
+        // Se o CPF já tem acesso, o Supabase pode responder sem erro,
         // com um usuário sem identidades. Nesse caso, não grava o paciente.
         if (!authData?.user || authData.user.identities?.length === 0) {
-          alert("Este e-mail já está em uso em outra conta. Use outro e-mail.");
+          alert("Este CPF já possui acesso. Faça login ou recupere a senha.");
           return;
         }
         const authUserId = authData.user.id;
@@ -5191,6 +5165,7 @@ document.addEventListener("DOMContentLoaded", function () {
           return;
         }
 
+        await window.supabaseClient.auth.signOut();
         alert("✅ Cadastro realizado com sucesso! Faça login para continuar.");
         window.location.reload();
 
@@ -6554,32 +6529,16 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     try {
-      const ehEmail = identificador.includes("@");
-      let query = supabaseClient.from("profissionais").select("nome, email, registro");
-      query = ehEmail
-        ? query.ilike("email", identificador.toLowerCase())
-        : query.eq("registro", identificador);
-
-      const { data: prof, error: errProf } = await query.maybeSingle();
-
-      if (errProf || !prof || !prof.email) {
-        alert("Nenhum profissional encontrado com esse registro ou e-mail.");
-        return;
-      }
-
-      const redirectUrl = "https://www.portalintegrasaude.com.br/redefinir-senha.html?perfil=profissional";
-
-      const { error } = await supabaseClient.auth.resetPasswordForEmail(prof.email, {
-        redirectTo: redirectUrl
+      const { data: r, error } = await supabaseClient.functions.invoke("recuperar-senha", {
+        body: { perfil: "profissional", identificador }
       });
 
-      if (error) {
-        console.error("Erro ao enviar recuperação do profissional:", error);
-        alert("Não foi possível enviar o e-mail de recuperação. Tente novamente.");
+      if (error || r?.erro) {
+        alert(r?.erro || "Não foi possível enviar o e-mail de recuperação. Tente novamente.");
         return;
       }
 
-      alert(`Enviamos o link de redefinição para ${prof.email}.`);
+      alert(`Enviamos o link de redefinição para ${r.email}.`);
       fecharRecuperarSenhaProf();
       formRecProf.reset();
     } catch (err) {
