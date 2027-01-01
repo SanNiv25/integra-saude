@@ -853,7 +853,8 @@ document.addEventListener("DOMContentLoaded", async function () {
 
   // --- LÓGICA DA ÁREA DO PROFISSIONAL ---
   if (window.location.pathname.includes("area-profissional")) {
-    if (usuarioLogado) {
+    // Quem é paciente e profissional com o mesmo e-mail não pode ser bloqueado aqui
+    if (usuarioLogado && !profLogado) {
       if (authProfSection) {
         authProfSection.innerHTML = `
           <div class="auth-container">
