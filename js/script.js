@@ -2081,7 +2081,7 @@ function mostrarAvisoChamada(urlPrincipal, onTentarNovamente) {
       <div style="background:#fff;max-width:440px;width:100%;padding:24px;border-radius:12px;text-align:center;box-shadow:0 12px 30px rgba(0,0,0,0.25);">
         <h3 style="color:#b91c1c;margin:0 0 10px;">Servidor de videochamada indisponível</h3>
         <p style="color:#334155;font-size:14px;line-height:1.5;margin:0 0 18px;">
-          Não foi possível abrir a sala automaticamente (o provedor pode estar retornando erro 502 ou o navegador bloqueou o pop-up).
+          Não foi possível abrir a sala automaticamente (o serviço de vídeo pode estar indisponível ou o navegador bloqueou o pop-up).
         </p>
         <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
           <button type="button" id="btnTentarChamadaNovamente"
@@ -2112,16 +2112,17 @@ function mostrarAvisoChamada(urlPrincipal, onTentarNovamente) {
   }
 }
 
-function abrirSalaComFallback(urlSala, onTentarNovamente) {
-  if (!urlSala) {
-    mostrarAvisoChamada("", onTentarNovamente);
-    return;
-  }
+// Pede ao servidor o link da sala (só o paciente e o profissional da consulta recebem)
+async function abrirSala(consultaId, onTentarNovamente) {
+  const { data, error } = await supabaseClient.functions.invoke("sala-video", {
+    body: { consultaId }
+  });
+  if (data?.erro) return alert(data.erro);
+  if (error || !data?.url) return mostrarAvisoChamada("", onTentarNovamente);
 
-  const aba = window.open(urlSala, "_blank", "noopener,noreferrer");
-  if (!aba) {
-    mostrarAvisoChamada(urlSala, onTentarNovamente);
-  }
+  const aba = window.open(data.url, "_blank");
+  if (aba) aba.opener = null;
+  else mostrarAvisoChamada(data.url, onTentarNovamente);
 }
 
 let chamadaWebRTC = null; // Mantido por compatibilidade
@@ -2150,7 +2151,7 @@ window.entrarNaChamada = async function (prof, data, hora) {
     .update({ status_paciente: "na_sala" })
     .eq("id", consulta.id);
 
-  abrirSalaComFallback(consulta.meet_link, () => window.entrarNaChamada(prof, data, hora));
+  await abrirSala(consulta.id, () => window.entrarNaChamada(prof, data, hora));
 };
 
 window.entrarNaChamadaProfissional = async function (prof, data, hora) {
@@ -2173,7 +2174,7 @@ window.entrarNaChamadaProfissional = async function (prof, data, hora) {
     .update({ status_profissional: "na_sala" })
     .eq("id", consulta.id);
 
-  abrirSalaComFallback(consulta.meet_link, () => window.entrarNaChamadaProfissional(prof, data, hora));
+  await abrirSala(consulta.id, () => window.entrarNaChamadaProfissional(prof, data, hora));
 };
 
 window.finalizarConsulta = async function (prof, data, hora) {
