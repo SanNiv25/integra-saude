@@ -1,6 +1,11 @@
 let consultaParaReagendar = null;
 let profissionalReagendarAtual = null;
 
+// Exceção: apenas o profissional de teste (id 6, fonoaudiologia) atende aos sábados e domingos
+function atendeFimDeSemana(prof) {
+  return prof?.registro === "CREFONO 00/0001" || Number(prof?.id) === 6;
+}
+
 /* =====================================================
    🔹 1. CONEXÃO COM O BANCO DE DADOS CENTRAL
 ===================================================== */
@@ -1788,7 +1793,7 @@ window.gerarCalendario = function () {
     let dataStr = `${dataAtual.getFullYear()}-${(dataAtual.getMonth() + 1).toString().padStart(2, '0')}-${dataAtual.getDate().toString().padStart(2, '0')}`;
 
     const inicioAgenda = window.agendaInicioProfissional(profissionalAtual);
-    if (diaSemana === 0 || diaSemana === 6 || (inicioAgenda && dataStr < inicioAgenda)) {
+    if (((diaSemana === 0 || diaSemana === 6) && !atendeFimDeSemana(profissionalAtual)) || (inicioAgenda && dataStr < inicioAgenda)) {
       div.classList.add("indisponivel");
     } else {
       div.classList.add("disponivel");
@@ -2112,18 +2117,51 @@ function mostrarAvisoChamada(urlPrincipal, onTentarNovamente) {
   }
 }
 
-// Pede ao servidor o link da sala (só o paciente e o profissional da consulta recebem)
-async function abrirSala(consultaId, onTentarNovamente) {
-  const { data, error } = await supabaseClient.functions.invoke("sala-video", {
-    body: { consultaId }
-  });
-  if (data?.erro) return alert(data.erro);
-  if (error || !data?.url) return mostrarAvisoChamada("", onTentarNovamente);
-
-  const aba = window.open(data.url, "_blank");
+// Serviço principal: Jitsi. A sala reserva (Daily) é oferecida caso ele falhe.
+function abrirSala(consulta, onTentarNovamente) {
+  const url = consulta.meet_link || `https://meet.jit.si/IntegraSaude-${consulta.sala_codigo || consulta.id}`;
+  const aba = window.open(url, "_blank");
   if (aba) aba.opener = null;
-  else mostrarAvisoChamada(data.url, onTentarNovamente);
+  else mostrarAvisoChamada(url, onTentarNovamente);
+  oferecerSalaReserva(consulta.id, onTentarNovamente);
 }
+
+// O navegador não consegue detectar o erro 502 em outra aba, por isso a troca é por botão
+function oferecerSalaReserva(consultaId, onTentarNovamente) {
+  document.getElementById("avisoSalaReserva")?.remove();
+  document.body.insertAdjacentHTML("beforeend", `
+    <div id="avisoSalaReserva" style="position:fixed;right:16px;bottom:16px;z-index:99998;max-width:300px;background:#fff;border:1px solid #cbd5e1;border-radius:10px;padding:14px;box-shadow:0 8px 24px rgba(0,0,0,0.2);font-size:13px;color:#334155;">
+      <p style="margin:0 0 10px;">A chamada deu erro? <b>Avise a outra pessoa</b>, pois os dois precisam usar a sala reserva.</p>
+      <button type="button" id="btnSalaReserva" style="background:#0F766E;color:#fff;border:none;padding:8px 12px;border-radius:6px;font-weight:700;cursor:pointer;">Usar sala reserva</button>
+      <button type="button" onclick="this.parentElement.remove()" style="background:none;border:none;color:#64748b;cursor:pointer;margin-left:6px;">Fechar</button>
+    </div>`);
+  document.getElementById("btnSalaReserva").onclick = () => abrirSalaReserva(consultaId, onTentarNovamente);
+}
+
+// Sala reserva: link do Google Meet cadastrado pelo profissional
+async function abrirSalaReserva(consultaId) {
+  const aba = window.open("", "_blank"); // aberta já no clique, para o navegador não bloquear
+  const { data: link, error } = await supabaseClient.rpc("link_meet_da_consulta", { p_consulta_id: String(consultaId) });
+  if (error || !link) {
+    aba?.close();
+    return alert(error ? "Não foi possível abrir a sala reserva." : "O profissional ainda não cadastrou a sala reserva.");
+  }
+  if (aba) { aba.opener = null; aba.location.href = link; }
+  else window.location.href = link;
+}
+
+window.salvarLinkMeet = async function () {
+  const link = document.getElementById("linkMeetProf").value.trim().split("?")[0];
+  const { error } = await supabaseClient.rpc("salvar_link_meet", { p_link: link });
+  alert(error ? "Não foi possível salvar. Use um link como https://meet.google.com/abc-defg-hij" : "Sala reserva salva!");
+};
+
+document.addEventListener("DOMContentLoaded", async () => {
+  const campo = document.getElementById("linkMeetProf");
+  if (!campo) return;
+  const { data } = await supabaseClient.rpc("meu_link_meet");
+  if (data) campo.value = data;
+});
 
 let chamadaWebRTC = null; // Mantido por compatibilidade
 
@@ -2151,7 +2189,7 @@ window.entrarNaChamada = async function (prof, data, hora) {
     .update({ status_paciente: "na_sala" })
     .eq("id", consulta.id);
 
-  await abrirSala(consulta.id, () => window.entrarNaChamada(prof, data, hora));
+  abrirSala(consulta, () => window.entrarNaChamada(prof, data, hora));
 };
 
 window.entrarNaChamadaProfissional = async function (prof, data, hora) {
@@ -2174,7 +2212,7 @@ window.entrarNaChamadaProfissional = async function (prof, data, hora) {
     .update({ status_profissional: "na_sala" })
     .eq("id", consulta.id);
 
-  await abrirSala(consulta.id, () => window.entrarNaChamadaProfissional(prof, data, hora));
+  abrirSala(consulta, () => window.entrarNaChamadaProfissional(prof, data, hora));
 };
 
 window.finalizarConsulta = async function (prof, data, hora) {
@@ -2675,7 +2713,7 @@ window.gerarCalendarioReagendar = function () {
     let dataStr = `${dataAtual.getFullYear()}-${(dataAtual.getMonth() + 1).toString().padStart(2, '0')}-${dataAtual.getDate().toString().padStart(2, '0')}`;
 
     const inicioAgendaReag = window.agendaInicioProfissional(profissionalReagendarAtual);
-    if (diaSemana === 0 || diaSemana === 6 || (inicioAgendaReag && dataStr < inicioAgendaReag)) {
+    if (((diaSemana === 0 || diaSemana === 6) && !atendeFimDeSemana(profissionalReagendarAtual)) || (inicioAgendaReag && dataStr < inicioAgendaReag)) {
       div.classList.add("indisponivel");
     } else {
       let profSalvo = profissionalAtual;

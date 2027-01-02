@@ -170,6 +170,15 @@
                 <p>Gerencie seus atendimentos agendados, inicie teleconsultas e acesse prontuários.</p>
             </div>
 
+            <div style="margin-bottom:20px;padding:14px;border:1px solid #cbd5e1;border-radius:10px;">
+                <label for="linkMeetProf"><b>Sala reserva (Google Meet)</b></label>
+                <input type="url" id="linkMeetProf" placeholder="https://meet.google.com/abc-defg-hij"
+                    style="width:100%;padding:10px;margin:8px 0;">
+                <button type="button" onclick="salvarLinkMeet()"
+                    style="background:#0F766E;color:#fff;border:none;padding:9px 16px;border-radius:6px;font-weight:700;cursor:pointer;">Salvar
+                    link</button>
+            </div>
+
             <div id="listaConsultasProf" class="consultas-grid">
                 <p style="color: #666;">Carregando suas consultas...</p>
             </div>
@@ -394,7 +403,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js"></script>
     <script src="https://unpkg.com/pdf-lib/dist/pdf-lib.min.js"></script>
-    <script type="module" src="js/script.js?v=1060"></script>
+    <script type="module" src="js/script.js?v=1062"></script>
 </body>
 
 </html>
